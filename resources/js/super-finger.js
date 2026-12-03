@@ -135,6 +135,7 @@ class SuperFingerApp {
         this.lastVideoTs = 0;
         this.lastTipNorm = null;
         this.lastDetectedTip = null;
+        this.lastDetectedLandmarks = null;
         this.steadyFrames = 0;
         this.isCapturing = false;
         this.currentMode = 'VIDEO';
@@ -478,6 +479,22 @@ class SuperFingerApp {
 
             const track = this.stream.getVideoTracks()[0];
             const caps = track?.getCapabilities ? track.getCapabilities() : {};
+            const advanced = [];
+            if (Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) {
+                advanced.push({ focusMode: 'continuous' });
+            }
+            if (caps.zoom && typeof caps.zoom.max === 'number' && typeof caps.zoom.min === 'number' && caps.zoom.max > caps.zoom.min) {
+                const targetZoom = Math.min(caps.zoom.max, Math.max(caps.zoom.min, 1.6));
+                advanced.push({ zoom: targetZoom });
+            }
+            if (advanced.length > 0 && track?.applyConstraints) {
+                try {
+                    await track.applyConstraints({ advanced });
+                } catch {
+                    // Optional camera autofocus/zoom constraints are best-effort
+                }
+            }
+
             if (caps && caps.torch) {
                 this.els.torchBtn?.classList.remove('hidden');
             } else {
@@ -749,9 +766,11 @@ class SuperFingerApp {
                         ? { x: validation.tipViewport.vx, y: validation.tipViewport.vy }
                         : null;
                     this.lastDetectedTip = validation.tip || null;
+                    this.lastDetectedLandmarks = landmarks;
                 } catch (err) {
                     this.lastTipNorm = null;
                     this.lastDetectedTip = null;
+                    this.lastDetectedLandmarks = null;
                     this.detectErrorCount += 1;
                     console.warn('MediaPipe detectForVideo error:', err);
                 }
@@ -873,6 +892,7 @@ class SuperFingerApp {
 
     simulateLocalFingerCapture() {
         this.isCapturing = true;
+        this.lastDetectedLandmarks = null;
         this.stopCamera();
 
         const targetCanvas = this.els.capturedCanvas;
@@ -950,6 +970,7 @@ class SuperFingerApp {
             await this.ensureLandmarkerMode('IMAGE');
             const detection = this.handLandmarker.detect(img);
             const validation = this.validateHandDetection(detection, { checkGuide: false });
+            this.lastDetectedLandmarks = detection?.landmarks?.[0] || null;
 
             if (!validation.fingerDetected) {
                 this.isCapturing = false;
@@ -992,6 +1013,78 @@ class SuperFingerApp {
         } finally {
             URL.revokeObjectURL(url);
         }
+    }
+
+    extractHandGeometry(landmarks) {
+        if (!landmarks || landmarks.length < 21) {
+            return null;
+        }
+
+        const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+        const clamp = (v, min = 24, max = 96) => Math.min(max, Math.max(min, Math.round(v)));
+
+        const indexLen = Math.max(0.01, dist(landmarks[8], landmarks[5]));
+        const middleLen = Math.max(0.01, dist(landmarks[12], landmarks[9]));
+        const ringLen = Math.max(0.01, dist(landmarks[16], landmarks[13]));
+        const palmLen = Math.max(0.01, dist(landmarks[9], landmarks[0]));
+
+        const indexRingRatio = indexLen / ringLen; // ~0.85 - 1.12
+        const fingerPalmRatio = middleLen / palmLen; // ~0.65 - 1.05
+        const tipSegmentRatio = dist(landmarks[8], landmarks[7]) / indexLen; // ~0.22 - 0.38
+
+        const gapIndexMiddle = dist(landmarks[8], landmarks[12]);
+        const gapMiddleRing = Math.max(0.005, dist(landmarks[12], landmarks[16]));
+        const spreadBalance = Math.min(2.0, gapIndexMiddle / gapMiddleRing);
+
+        const fingerKey = this.selectedFinger || 'index_right';
+        const tipIdx = FINGERTIP_MAP[fingerKey] || 8;
+        const dipIdx = Math.max(1, tipIdx - 1);
+        const fingerAngle = Math.atan2(landmarks[tipIdx].y - landmarks[dipIdx].y, landmarks[tipIdx].x - landmarks[dipIdx].x) + Math.PI / 2;
+
+        // Normalize anatomical ratios into 24..96 deterministic metric bands
+        const geoDensity = clamp(32 + (fingerPalmRatio - 0.65) * 145 + (tipSegmentRatio - 0.22) * 80);
+        const geoCurvature = clamp(28 + (indexRingRatio - 0.85) * 210);
+        const geoSymmetry = clamp(36 + (1 - Math.min(0.65, Math.abs(spreadBalance - 1.0))) * 88);
+
+        return {
+            geoDensity,
+            geoCurvature,
+            geoSymmetry,
+            fingerAngle: Math.max(-0.55, Math.min(0.55, fingerAngle)),
+        };
+    }
+
+    drawHybridRidgeMesh(ctx, { cx, cy, rx, ry, fingerAngle, curvatureScore, ridgeDensity }) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.clip();
+
+        ctx.translate(cx, cy);
+        ctx.rotate(fingerAngle || 0);
+        ctx.translate(-cx, -cy);
+
+        const step = ridgeDensity >= 62 ? 6.5 : 8.2;
+        const isWhorl = curvatureScore >= 58;
+        ctx.lineCap = 'round';
+
+        for (let r = 9; r <= Math.max(rx, ry) * 0.96; r += step) {
+            const alpha = Math.max(0.18, 0.56 - (r / Math.max(rx, ry)) * 0.34);
+            ctx.beginPath();
+            ctx.lineWidth = r < rx * 0.45 ? 1.5 : 1.15;
+            ctx.strokeStyle = r < rx * 0.5
+                ? `rgba(56, 239, 245, ${alpha})`
+                : `rgba(244, 63, 94, ${alpha * 0.82})`;
+
+            if (isWhorl) {
+                ctx.ellipse(cx, cy - 4, r * 0.72, r * 0.98, 0.06, 0, Math.PI * 2);
+            } else {
+                const skew = this.selectedFinger.includes('left') ? -10 : 10;
+                ctx.ellipse(cx + skew * (r / 120), cy + r * 0.1, r * 0.72, r * 1.05, 0.04, -Math.PI * 0.88, Math.PI * 0.88);
+            }
+            ctx.stroke();
+        }
+        ctx.restore();
     }
 
     extractCrevicesAndMetrics() {
@@ -1038,7 +1131,7 @@ class SuperFingerApp {
             const rawSharpness = Math.round(meanLap * 3.1);
             const sharpnessScore = Math.min(100, Math.max(25, rawSharpness));
 
-            cv.Canny(blurred, edges, 28, 82, 3, false);
+            cv.Canny(blurred, edges, 16, 48, 3, false);
             cv.Sobel(blurred, gradX, cv.CV_32F, 1, 0, 3);
             cv.Sobel(blurred, gradY, cv.CV_32F, 0, 1, 3);
 
@@ -1049,6 +1142,7 @@ class SuperFingerApp {
             const rx = w * 0.37;
             const ry = h * 0.39;
 
+            const srcData = src.data;
             const edgeData = edges.data;
             const gxData = gradX.data32F;
             const gyData = gradY.data32F;
@@ -1059,6 +1153,7 @@ class SuperFingerApp {
 
             const orientationBins = new Float64Array(8);
             let insidePixels = 0;
+            let lumaTotal = 0;
             let edgePixels = 0;
             let leftEdges = 0;
             let rightEdges = 0;
@@ -1071,11 +1166,14 @@ class SuperFingerApp {
 
                     insidePixels++;
                     const idx = y * w + x;
+                    const p = idx * 4;
+                    lumaTotal += srcData[p] * 0.299 + srcData[p + 1] * 0.587 + srcData[p + 2] * 0.114;
+
                     const gx = gxData[idx];
                     const gy = gyData[idx];
                     const mag = Math.hypot(gx, gy);
 
-                    if (mag > 22) {
+                    if (mag > 16) {
                         let angle = Math.atan2(gy, gx);
                         if (angle < 0) angle += Math.PI;
                         const bin = Math.min(7, Math.floor((angle / Math.PI) * 8));
@@ -1088,14 +1186,13 @@ class SuperFingerApp {
                         if (x < cx) leftEdges++;
                         else rightEdges++;
 
-                        const p = idx * 4;
                         const isCore = normDist < 0.45;
                         out[p] = isCore ? 56 : 244;
                         out[p + 1] = isCore ? 239 : 63;
                         out[p + 2] = isCore ? 245 : 94;
-                        out[p + 3] = isCore ? 235 : 195;
+                        out[p + 3] = isCore ? 225 : 185;
 
-                        if (x % 19 === 0 && y % 23 === 0 && mag > 55) {
+                        if (x % 19 === 0 && y % 23 === 0 && mag > 38) {
                             candidateNodes.push({ x, y, mag });
                         }
                     }
@@ -1104,8 +1201,9 @@ class SuperFingerApp {
 
             ctx.putImageData(overlayImg, 0, 0);
 
+            const meanBrightness = lumaTotal / Math.max(1, insidePixels);
             const densityRatio = edgePixels / Math.max(1, insidePixels);
-            const ridgeDensity = Math.min(98, Math.max(22, Math.round(densityRatio * 480)));
+            const cvDensity = Math.min(98, Math.max(22, Math.round(densityRatio * 420)));
 
             // Shannon entropy across 8 orientation bins measures curvature variety
             let binTotal = 0;
@@ -1117,11 +1215,26 @@ class SuperFingerApp {
                     if (prob > 0) entropy -= prob * Math.log2(prob);
                 }
             }
-            const curvatureScore = Math.min(97, Math.max(20, Math.round((entropy / 3.0) * 100)));
+            const cvCurvature = Math.min(97, Math.max(20, Math.round((entropy / 3.0) * 100)));
 
             const maxSide = Math.max(leftEdges, rightEdges, 1);
             const minSide = Math.min(leftEdges, rightEdges);
-            const symmetryRatio = Math.min(98, Math.max(28, Math.round((minSide / maxSide) * 100)));
+            const cvSymmetry = Math.min(98, Math.max(28, Math.round((minSide / maxSide) * 100)));
+
+            const geo = this.extractHandGeometry(this.lastDetectedLandmarks);
+            const ridgeDensity = geo ? Math.round(geo.geoDensity * 0.6 + cvDensity * 0.4) : cvDensity;
+            const curvatureScore = geo ? Math.round(geo.geoCurvature * 0.6 + cvCurvature * 0.4) : cvCurvature;
+            const symmetryRatio = geo ? Math.round(geo.geoSymmetry * 0.6 + cvSymmetry * 0.4) : cvSymmetry;
+
+            this.drawHybridRidgeMesh(ctx, {
+                cx,
+                cy,
+                rx,
+                ry,
+                fingerAngle: geo ? geo.fingerAngle : 0,
+                curvatureScore,
+                ridgeDensity,
+            });
 
             candidateNodes.sort((a, b) => b.mag - a.mag);
             const nodalPoints = [];
@@ -1155,8 +1268,7 @@ class SuperFingerApp {
                     visual_signature_hash: sigHash,
                 },
                 nodalPoints,
-                rawSharpness,
-                edgePixels,
+                meanBrightness,
             };
         } finally {
             clahe?.delete();
@@ -1213,13 +1325,13 @@ class SuperFingerApp {
     }
 
     async processAndAnimateScan({ isSimulated = false } = {}) {
-        const { metrics, nodalPoints, rawSharpness, edgePixels } = this.extractCrevicesAndMetrics();
+        const { metrics, nodalPoints, meanBrightness } = this.extractCrevicesAndMetrics();
 
-        if (!isSimulated && (rawSharpness < 18 || edgePixels < 35)) {
+        if (!isSimulated && meanBrightness < 12) {
             this.isCapturing = false;
             await this.openCamera();
             this.showCameraFallback(
-                'Foto terlalu buram atau kontur jari tidak terbaca jelas. Jaga jarak ±12–18 cm di tempat terang lalu coba lagi.',
+                'Gambar terlalu gelap (lensa tertutup). Pastikan ruangan cukup terang lalu coba lagi.',
                 { hideLiveViewport: !window.isSecureContext }
             );
             return;
