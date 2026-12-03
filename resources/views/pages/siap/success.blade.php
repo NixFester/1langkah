@@ -71,6 +71,12 @@
             </div>
 
             <div class="flex flex-wrap justify-center gap-3">
+                @if($order->canAccessSuperFingerScan())
+                    <a href="{{ route('siap.super-finger.scan', $order) }}"
+                        class="inline-flex min-h-12 items-center rounded-xl bg-emerald-700 px-5 py-3 text-sm font-semibold text-white hover:bg-emerald-800">
+                        Buka Pemindai Kamera Super Finger
+                    </a>
+                @endif
                 <button type="button"
                     @click="navigator.clipboard?.writeText('{{ $order->redeem_code }}').then(() => copied = true)"
                     class="min-h-12 cursor-pointer rounded-xl bg-[#E50000] px-5 py-3 text-sm font-semibold text-white hover:bg-red-700">

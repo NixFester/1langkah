@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Services\SiapAssessmentService;
 use App\Services\SiapSimulationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -37,6 +38,26 @@ class SiapSimulationController extends Controller
 
         return redirect()->route('complete-profile')
             ->with('info', __('app.siap_sim_complete_profile_notice'));
+    }
+
+    /**
+     * Show warning modal before launching temporary Super Finger scanner simulation.
+     */
+    public function superFingerEntry(): View
+    {
+        return view('admin.siap.simulate-super-finger');
+    }
+
+    /**
+     * Start temporary Super Finger simulation and open the scanner immediately.
+     */
+    public function startSuperFinger(Request $request, SiapAssessmentService $siapService): RedirectResponse
+    {
+        $admin = Auth::user();
+        $order = $this->simulationService->startSuperFingerSimulation($request, $admin, $siapService);
+
+        return redirect()->route('siap.super-finger.scan', $order)
+            ->with('info', __('app.siap_sf_sim_started_flash'));
     }
 
     /**

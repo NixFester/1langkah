@@ -45,6 +45,8 @@ class SiapOrder extends Model
         'redeemed_at',
         'redeemed_by',
         'fulfillment_notes',
+        'super_finger_result',
+        'super_finger_scanned_at',
         'paid_at',
     ];
 
@@ -57,6 +59,8 @@ class SiapOrder extends Model
             'final_price' => 'integer',
             'redeemed_at' => 'datetime',
             'fulfillment_notes' => 'array',
+            'super_finger_result' => 'array',
+            'super_finger_scanned_at' => 'datetime',
             'paid_at' => 'datetime',
         ];
     }
@@ -104,5 +108,15 @@ class SiapOrder extends Model
     public function isBundle(): bool
     {
         return $this->product_type === self::PRODUCT_BUNDLE;
+    }
+
+    public function canAccessSuperFingerScan(): bool
+    {
+        return $this->isPaid() && $this->includesRedeemCode();
+    }
+
+    public function hasSuperFingerResult(): bool
+    {
+        return ! empty($this->super_finger_result) && $this->super_finger_scanned_at !== null;
     }
 }

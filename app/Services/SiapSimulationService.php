@@ -67,6 +67,66 @@ class SiapSimulationService
     }
 
     /**
+     * Start a temporary Super Finger simulation for an admin user with a pre-paid order
+     * and completed personal data so it opens the scanner immediately.
+     */
+    public function startSuperFingerSimulation(Request $request, User $admin, SiapAssessmentService $siapService): SiapOrder
+    {
+        $this->cleanupStaleSimulations();
+
+        if ($request->session()->has(self::SESSION_KEY)) {
+            $existing = $request->session()->get(self::SESSION_KEY);
+            if (! empty($existing['temp_user_id'])) {
+                $this->purgeTemporaryUser((int) $existing['temp_user_id']);
+            }
+        }
+
+        $randomSuffix = strtolower(Str::random(10));
+        $tempUser = User::create([
+            'name' => 'Simulasi Super Finger',
+            'username' => 'siap_sf_sim_'.$randomSuffix,
+            'email' => self::EMAIL_PREFIX.$randomSuffix.self::EMAIL_DOMAIN,
+            'role' => 'student',
+            'phone' => '081234567890',
+            'birth_place' => 'Jakarta',
+            'birth_date' => '2008-05-15',
+            'address' => 'Jl. Simulasi Super Finger No. 1',
+            'purpose' => 'Simulasi Pemindai Super Finger',
+            'password' => Str::random(24),
+        ]);
+
+        $order = SiapOrder::create([
+            'user_id' => $tempUser->id,
+            'product_type' => SiapOrder::PRODUCT_SUPER_FINGER,
+            'product_name' => 'Super Finger Assessment (Simulasi Admin)',
+            'participant_name' => 'Simulasi Super Finger',
+            'email' => $tempUser->email,
+            'parent_whatsapp' => '081234567890',
+            'parental_consent' => true,
+            'payment_method' => 'admin_simulation',
+            'normal_price' => 0,
+            'discount_amount' => 0,
+            'final_price' => 0,
+            'status' => SiapOrder::STATUS_PAID,
+            'redeem_code' => $siapService->generateRedeemCode(),
+            'redeem_status' => SiapOrder::REDEEM_UNUSED,
+            'paid_at' => now(),
+        ]);
+
+        $request->session()->put(self::SESSION_KEY, [
+            'admin_id' => $admin->id,
+            'admin_return_url' => route('admin.siap.index'),
+            'temp_user_id' => $tempUser->id,
+            'mode' => 'super_finger',
+            'started_at' => now()->toIso8601String(),
+        ]);
+
+        Auth::login($tempUser);
+
+        return $order;
+    }
+
+    /**
      * End the active simulation, delete all temporary data, and restore the admin session.
      */
     public function endSimulation(Request $request): ?string

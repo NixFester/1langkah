@@ -121,6 +121,11 @@
                                     {{ $order->redeem_status === 'used' ? 'SUDAH DIGUNAKAN' : 'BELUM DIGUNAKAN' }}
                                 </span>
                             @endif
+                            @if($order->canAccessSuperFingerScan())
+                                <a href="{{ route('siap.super-finger.scan', $order) }}" class="rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100">
+                                    Pemindai Super Finger
+                                </a>
+                            @endif
                             @if($order->isPaid())
                                 <a href="{{ route('siap.order.success', $order) }}" class="text-xs font-semibold text-[#E50000] hover:underline">
                                     Detail &rarr;

@@ -36,6 +36,11 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2.5">
+                <a href="{{ route('admin.siap.simulate-super-finger') }}"
+                   class="inline-flex items-center gap-2 rounded-xl bg-amber-400 hover:bg-amber-300 px-4 py-2.5 text-xs sm:text-sm font-bold text-stone-900 shadow-sm transition">
+                    <x-icon name="qr" class="w-4 h-4" />
+                    <span>Simulasi Super Finger</span>
+                </a>
                 <a href="{{ route('siap.index') }}" target="_blank"
                    class="inline-flex items-center gap-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 px-4 py-2.5 text-xs sm:text-sm font-bold text-white backdrop-blur-sm transition">
                     <x-icon name="globe" class="w-4 h-4" />

@@ -14,12 +14,14 @@ use App\Models\User;
 use App\Services\AchievementService;
 use App\Services\Payment\PaymentService;
 use App\Services\SiapAssessmentService;
+use App\Services\SuperFingerService;
 use App\Services\XpService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -27,7 +29,8 @@ class SiapController extends Controller
 {
     public function __construct(
         private SiapAssessmentService $siapService,
-        private XpService $xpService
+        private XpService $xpService,
+        private SuperFingerService $superFingerService
     ) {}
 
     private function getGuestToken(): string
@@ -423,9 +426,171 @@ class SiapController extends Controller
      */
     public function superFinger(): View
     {
+        $user = Auth::user();
+        $guestToken = $this->getGuestToken();
         $pricing = $this->siapService->getPricing();
+        $paidSuperFingerOrder = $this->superFingerService->findLatestPaidOrderForActor($user, $guestToken);
+        $assessments = SiapAssessment::where('is_active', true)->orderBy('sort_order')->get();
+        $isLocalDev = app()->environment('local');
 
-        return view('pages.siap.super-finger', compact('pricing'));
+        return view('pages.siap.super-finger', compact(
+            'pricing',
+            'paidSuperFingerOrder',
+            'assessments',
+            'isLocalDev'
+        ));
+    }
+
+    /**
+     * Local-dev-only shortcut (APP_ENV=local) to create/open a paid demo Super Finger order for testing.
+     */
+    public function superFingerLocalDemo(): RedirectResponse
+    {
+        abort_unless(app()->environment('local'), 404);
+
+        $user = Auth::user();
+        $guestToken = $this->getGuestToken();
+
+        $order = $this->superFingerService->findLatestPaidOrderForActor($user, $guestToken);
+
+        if (! $order) {
+            $order = SiapOrder::create([
+                'user_id' => $user?->id,
+                'guest_token' => $user ? null : $guestToken,
+                'product_type' => SiapOrder::PRODUCT_SUPER_FINGER,
+                'product_name' => 'Super Finger Assessment (Local Dev)',
+                'participant_name' => $user?->name ?: 'Peserta Local Dev',
+                'email' => $user?->email ?: 'local-dev@1langkah.test',
+                'parent_whatsapp' => $user?->phone ?: '081234567890',
+                'parental_consent' => true,
+                'payment_method' => 'local_dev',
+                'normal_price' => 0,
+                'discount_amount' => 0,
+                'final_price' => 0,
+                'status' => SiapOrder::STATUS_PAID,
+                'redeem_code' => $this->siapService->generateRedeemCode(),
+                'redeem_status' => SiapOrder::REDEEM_UNUSED,
+                'paid_at' => now(),
+            ]);
+        }
+
+        return redirect()->route('siap.super-finger.scan', $order)
+            ->with('success', 'Mode Local Dev aktif: order simulasi Super Finger siap diuji.');
+    }
+
+    /**
+     * Paid-gated Super Finger Mobile Camera Scanner Page.
+     */
+    public function superFingerScan(Request $request, ?SiapOrder $order = null): View|RedirectResponse
+    {
+        $user = Auth::user();
+        $guestToken = $this->getGuestToken();
+
+        if (! $order) {
+            $order = $this->superFingerService->findLatestPaidOrderForActor($user, $guestToken);
+            if (! $order) {
+                return redirect()->route('siap.super-finger')
+                    ->with('error', 'Akses pemindaian Super Finger terbuka setelah pembayaran Super Finger atau Paket Lengkap SIAP.');
+            }
+        } else {
+            if (! $request->hasValidSignature() && ! $this->actorOwns($order, $user, $guestToken)) {
+                abort(403);
+            }
+        }
+
+        if (! $order->canAccessSuperFingerScan()) {
+            return redirect()->route('siap.super-finger')
+                ->with('error', 'Pesanan ini belum berstatus lunas atau tidak mencakup akses Super Finger.');
+        }
+
+        $mobileScanUrl = URL::temporarySignedRoute('siap.super-finger.scan', now()->addHours(24), [
+            'order' => $order->id,
+        ]);
+        $saveScanUrl = URL::temporarySignedRoute('siap.super-finger.save', now()->addHours(24), [
+            'order' => $order->id,
+        ]);
+
+        $assessments = SiapAssessment::where('is_active', true)
+            ->orderBy('sort_order')
+            ->get()
+            ->keyBy('slug');
+
+        $actorCompletedAttempts = SiapAttempt::query()
+            ->where('status', SiapAttempt::STATUS_COMPLETED)
+            ->where(function ($query) use ($order, $user, $guestToken) {
+                if ($order->user_id) {
+                    $query->where('user_id', $order->user_id);
+                } elseif ($order->guest_token) {
+                    $query->where('guest_token', $order->guest_token);
+                } elseif ($user) {
+                    $query->where('user_id', $user->id);
+                } else {
+                    $query->where('guest_token', $guestToken);
+                }
+            })
+            ->latest('completed_at')
+            ->get()
+            ->keyBy('siap_assessment_id');
+
+        $miAssessment = $assessments->get('multiple-intelligence');
+        $psychoAssessment = $assessments->get('psycho-geometric');
+        $miAttempt = $miAssessment ? $actorCompletedAttempts->get($miAssessment->id) : null;
+        $psychoAttempt = $psychoAssessment ? $actorCompletedAttempts->get($psychoAssessment->id) : null;
+
+        $isLocalDev = app()->environment('local');
+        $isSimulation = session()->has(\App\Services\SiapSimulationService::SESSION_KEY);
+        $canUseTestBypass = $isLocalDev || $isSimulation;
+
+        return view('pages.siap.super-finger-scan', [
+            'order' => $order,
+            'mobileScanUrl' => $mobileScanUrl,
+            'saveScanUrl' => $saveScanUrl,
+            'existingResult' => $order->super_finger_result,
+            'fingerLabels' => SuperFingerService::FINGER_LABELS,
+            'miAssessment' => $miAssessment,
+            'psychoAssessment' => $psychoAssessment,
+            'miAttempt' => $miAttempt,
+            'psychoAttempt' => $psychoAttempt,
+            'isLocalDev' => $isLocalDev,
+            'isSimulation' => $isSimulation,
+            'canUseTestBypass' => $canUseTestBypass,
+        ]);
+    }
+
+    /**
+     * Save client-computed non-biometric Super Finger metrics & return Potensi Dasar Kecerdasan analysis.
+     */
+    public function saveSuperFingerScan(Request $request, SiapOrder $order): JsonResponse
+    {
+        $user = Auth::user();
+        $guestToken = $this->getGuestToken();
+
+        if (! $request->hasValidSignature() && ! $this->actorOwns($order, $user, $guestToken)) {
+            abort(403);
+        }
+
+        if (! $order->canAccessSuperFingerScan()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Pesanan ini belum berstatus lunas atau tidak mencakup akses Super Finger.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'ridge_density' => 'required|numeric|min:0|max:100',
+            'curvature_score' => 'required|numeric|min:0|max:100',
+            'symmetry_ratio' => 'required|numeric|min:0|max:100',
+            'sharpness_score' => 'required|numeric|min:0|max:100',
+            'finger_label' => 'required|in:thumb_right,index_right,middle_right,thumb_left,index_left,middle_left',
+            'visual_signature_hash' => 'nullable|string|max:64',
+        ]);
+
+        $result = $this->superFingerService->analyzeAndPersist($order, $validated);
+
+        return response()->json([
+            'success' => true,
+            'result' => $result,
+        ]);
     }
 
     /**

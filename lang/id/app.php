@@ -1939,4 +1939,13 @@ return [
     'siap_sim_exit_btn' => 'Keluar & Hapus Data',
     'siap_sim_complete_profile_notice' => 'Simulasi aktif: Silakan lengkapi Data Diri siswa sementara terlebih dahulu untuk masuk ke halaman SIAP.',
     'siap_sim_ended_flash' => 'Simulasi SIAP selesai dan seluruh data sementara telah dihapus.',
+    'siap_simulate_super_finger_menu' => 'Simulasi Super Finger',
+    'siap_sf_sim_modal_badge' => 'Mode Simulasi Super Finger',
+    'siap_sf_sim_modal_title' => 'Simulasikan Pemindai Super Finger',
+    'siap_sf_sim_modal_intro' => 'Uji langsung fitur pemindai kamera Super Finger tanpa perlu transaksi nyata. Sistem akan membuat siswa sementara beserta pesanan Super Finger lunas secara otomatis.',
+    'siap_sf_sim_modal_point_temp' => 'Seluruh data simulasi (akun siswa sementara, pesanan Super Finger, dan hasil pemindaian) bersifat SEMENTARA dan langsung dihapus saat Anda keluar dari simulasi.',
+    'siap_sf_sim_modal_point_phone' => 'Anda dapat memindai QR code menggunakan kamera HP (HTTPS) atau memanfaatkan tombol uji langsung di laptop yang aktif khusus di mode simulasi.',
+    'siap_sf_sim_modal_point_privacy' => 'Foto jari diproses 100% di browser dan tidak pernah diunggah ke server—hanya metrik visual non-biometrik yang disimpan selama sesi simulasi.',
+    'siap_sf_sim_start_btn' => 'Mulai Simulasi Super Finger',
+    'siap_sf_sim_started_flash' => 'Simulasi Super Finger aktif! Data sementara akan dihapus otomatis saat Anda keluar dari simulasi.',
 ];

@@ -77,6 +77,9 @@ Route::post('/event/{id}/register', [PageController::class, 'registerEvent'])->n
 Route::prefix('siap')->name('siap.')->group(function () {
     Route::get('/', [SiapController::class, 'index'])->name('index');
     Route::get('/super-finger', [SiapController::class, 'superFinger'])->name('super-finger');
+    Route::get('/super-finger/local-demo', [SiapController::class, 'superFingerLocalDemo'])->name('super-finger.local-demo');
+    Route::get('/super-finger/scan/{order?}', [SiapController::class, 'superFingerScan'])->name('super-finger.scan');
+    Route::post('/super-finger/scan/{order}/save', [SiapController::class, 'saveSuperFingerScan'])->name('super-finger.save');
     Route::get('/hasil/{attempt?}', [SiapController::class, 'results'])->name('results');
     Route::get('/sertifikat', [SiapController::class, 'certificates'])->name('certificates');
     Route::get('/sertifikat/{certificate}/cetak', [SiapController::class, 'printCertificate'])->name('certificates.print');
@@ -252,6 +255,8 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
         Route::get('/', [App\Http\Controllers\Admin\SiapAdminController::class, 'index'])->name('index');
         Route::get('/simulate', [SiapSimulationController::class, 'entry'])->name('simulate');
         Route::post('/simulate/start', [SiapSimulationController::class, 'start'])->name('simulate.start');
+        Route::get('/simulate-super-finger', [SiapSimulationController::class, 'superFingerEntry'])->name('simulate-super-finger');
+        Route::post('/simulate-super-finger/start', [SiapSimulationController::class, 'startSuperFinger'])->name('simulate-super-finger.start');
         Route::post('/config', [App\Http\Controllers\Admin\SiapAdminController::class, 'updateConfig'])->name('config.update');
         Route::post('/pricing', [App\Http\Controllers\Admin\SiapAdminController::class, 'updatePricing'])->name('pricing.update');
         Route::get('/assessments/{assessment}/questions', [App\Http\Controllers\Admin\SiapAdminController::class, 'questions'])->name('questions');

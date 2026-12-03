@@ -1939,4 +1939,13 @@ return [
     'siap_sim_exit_btn' => 'Exit & Delete Data',
     'siap_sim_complete_profile_notice' => 'Simulation active: Please fill in temporary student personal data (Data Diri) first to proceed to the SIAP page.',
     'siap_sim_ended_flash' => 'SIAP simulation ended and all temporary data has been deleted.',
+    'siap_simulate_super_finger_menu' => 'Simulate Super Finger',
+    'siap_sf_sim_modal_badge' => 'Super Finger Simulation Mode',
+    'siap_sf_sim_modal_title' => 'Simulate Super Finger Scanner',
+    'siap_sf_sim_modal_intro' => 'Test the Super Finger camera scanner flow directly without a real checkout. The system automatically creates a temporary student and a paid Super Finger order.',
+    'siap_sf_sim_modal_point_temp' => 'All simulation data (temporary student account, Super Finger order, and scan results) is TEMPORARY and automatically deleted as soon as you exit the simulation.',
+    'siap_sf_sim_modal_point_phone' => 'You can scan the QR code with your phone camera (HTTPS) or use the laptop test bypass controls enabled exclusively during simulation mode.',
+    'siap_sf_sim_modal_point_privacy' => 'Finger photos are processed 100% locally in the browser and never uploaded to the server—only non-biometric visual metrics are stored for the session.',
+    'siap_sf_sim_start_btn' => 'Start Super Finger Simulation',
+    'siap_sf_sim_started_flash' => 'Super Finger simulation active! Temporary data will be deleted automatically when you exit.',
 ];

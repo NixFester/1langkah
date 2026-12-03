@@ -60,6 +60,7 @@
                     ['id' => 'admin.quizzes', 'icon' => 'quiz', 'label' => __('app.manage_quizzes'), 'route' => 'admin.quizzes'],
                     ['id' => 'admin.siap.index', 'icon' => 'sparkles', 'label' => 'Manage SIAP', 'route' => 'admin.siap.index'],
                     ['id' => 'admin.siap.simulate', 'icon' => 'target', 'label' => __('app.siap_simulate_menu'), 'route' => 'admin.siap.simulate'],
+                    ['id' => 'admin.siap.simulate-super-finger', 'icon' => 'qr', 'label' => __('app.siap_simulate_super_finger_menu'), 'route' => 'admin.siap.simulate-super-finger'],
                     ['id' => 'admin.options', 'icon' => 'settings', 'label' => __('app.settings'), 'route' => 'admin.options'],
                 ]
             ],
@@ -186,6 +187,7 @@
             ['id' => 'admin.quizzes', 'icon' => 'quiz', 'label' => __('app.manage_quizzes'), 'route' => 'admin.quizzes'],
             ['id' => 'admin.siap.index', 'icon' => 'sparkles', 'label' => 'Manage SIAP', 'route' => 'admin.siap.index'],
             ['id' => 'admin.siap.simulate', 'icon' => 'target', 'label' => __('app.siap_simulate_menu'), 'route' => 'admin.siap.simulate'],
+            ['id' => 'admin.siap.simulate-super-finger', 'icon' => 'qr', 'label' => __('app.siap_simulate_super_finger_menu'), 'route' => 'admin.siap.simulate-super-finger'],
             ['id' => 'admin.options', 'icon' => 'settings', 'label' => __('app.settings'), 'route' => 'admin.options'],
             ['id' => 'back-to-app', 'icon' => 'arrowRight', 'label' => __('app.back_to_app'), 'route' => 'dashboard'],
         ];
