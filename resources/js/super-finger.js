@@ -132,11 +132,16 @@ class SuperFingerApp {
         this.torchOn = false;
         this.detectLoopId = null;
         this.lastDetectAt = 0;
+        this.lastVideoTs = 0;
         this.lastTipNorm = null;
+        this.lastDetectedTip = null;
         this.steadyFrames = 0;
         this.isCapturing = false;
         this.currentMode = 'VIDEO';
         this.mobileInitialized = false;
+        this.detectErrorCount = 0;
+        this.modelBytesCopy = null;
+        this.wasmVision = null;
 
         this.els = {
             desktopGate: document.getElementById('sf-desktop-gate'),
@@ -162,10 +167,12 @@ class SuperFingerApp {
             cameraPanel: document.getElementById('sf-camera-panel'),
             cameraViewport: document.getElementById('sf-camera-viewport'),
             video: document.getElementById('sf-video'),
+            hudCanvas: document.getElementById('sf-hud-canvas'),
+            ovalGuide: document.getElementById('sf-oval-guide'),
             cameraStatusHint: document.getElementById('sf-camera-hint'),
             pillFinger: document.getElementById('sf-pill-finger'),
-            pillPalm: document.getElementById('sf-pill-palm'),
-            pillStable: document.getElementById('sf-pill-stable'),
+            pillExtended: document.getElementById('sf-pill-extended'),
+            pillGuide: document.getElementById('sf-pill-guide'),
             pillLight: document.getElementById('sf-pill-light'),
             lockRingCircle: document.getElementById('sf-lock-ring-progress'),
             captureBtn: document.getElementById('sf-manual-capture-btn'),
@@ -280,7 +287,7 @@ class SuperFingerApp {
 
         this.els.captureBtn?.addEventListener('click', () => {
             if (!this.isCapturing) {
-                this.captureFromVideo();
+                this.captureFromVideo(this.lastDetectedTip);
             }
         });
 
@@ -391,38 +398,26 @@ class SuperFingerApp {
         );
 
         if (this.els.loadingStage) {
-            this.els.loadingStage.textContent = 'Menginisialisasi GPU & runtime pemindai...';
+            this.els.loadingStage.textContent = 'Menginisialisasi runtime pemindai...';
         }
         if (this.els.loadingBar) this.els.loadingBar.style.width = '98%';
         if (this.els.loadingPercent) this.els.loadingPercent.textContent = '98%';
 
         const vision = await FilesetResolver.forVisionTasks(this.config.vendorPaths.mediapipeWasmDir);
+        this.wasmVision = vision;
+        this.modelBytesCopy = modelBytes.slice();
 
-        try {
-            this.handLandmarker = await HandLandmarker.createFromOptions(vision, {
-                baseOptions: {
-                    modelAssetBuffer: modelBytes,
-                    delegate: 'GPU',
-                },
-                runningMode: 'VIDEO',
-                numHands: 1,
-                minHandDetectionConfidence: 0.55,
-                minHandPresenceConfidence: 0.55,
-                minTrackingConfidence: 0.55,
-            });
-        } catch {
-            this.handLandmarker = await HandLandmarker.createFromOptions(vision, {
-                baseOptions: {
-                    modelAssetBuffer: modelBytes.slice(),
-                    delegate: 'CPU',
-                },
-                runningMode: 'VIDEO',
-                numHands: 1,
-                minHandDetectionConfidence: 0.55,
-                minHandPresenceConfidence: 0.55,
-                minTrackingConfidence: 0.55,
-            });
-        }
+        this.handLandmarker = await HandLandmarker.createFromOptions(vision, {
+            baseOptions: {
+                modelAssetBuffer: this.modelBytesCopy.slice(),
+                delegate: 'CPU',
+            },
+            runningMode: 'VIDEO',
+            numHands: 1,
+            minHandDetectionConfidence: 0.35,
+            minHandPresenceConfidence: 0.35,
+            minTrackingConfidence: 0.35,
+        });
         this.currentMode = 'VIDEO';
 
         this.cv = await resolveOpenCvRuntime(opencvBytes);
@@ -544,7 +539,45 @@ class SuperFingerApp {
         this.torchOn = false;
     }
 
-    validateHandDetection(result) {
+    mapLandmarkToViewport(lm) {
+        const video = this.els.video;
+        const viewport = this.els.cameraViewport;
+        const cw = viewport?.clientWidth || 320;
+        const ch = viewport?.clientHeight || 426;
+        const vw = video?.videoWidth || cw;
+        const vh = video?.videoHeight || ch;
+
+        const scale = Math.max(cw / vw, ch / vh);
+        const dispW = vw * scale;
+        const dispH = vh * scale;
+        const offsetX = (cw - dispW) / 2;
+        const offsetY = (ch - dispH) / 2;
+
+        const px = lm.x * dispW + offsetX;
+        const py = lm.y * dispH + offsetY;
+
+        return {
+            px,
+            py,
+            vx: px / cw,
+            vy: py / ch,
+            cw,
+            ch,
+        };
+    }
+
+    isFingerExtended(lm, fingerKey) {
+        const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+        if (fingerKey.startsWith('thumb_')) {
+            return dist(lm[4], lm[17]) > dist(lm[3], lm[17]) * 1.03 && dist(lm[4], lm[0]) > dist(lm[2], lm[0]) * 1.08;
+        }
+        if (fingerKey.startsWith('middle_')) {
+            return dist(lm[12], lm[0]) > dist(lm[10], lm[0]) * 1.08 && dist(lm[12], lm[9]) > dist(lm[10], lm[9]) * 1.2;
+        }
+        return dist(lm[8], lm[0]) > dist(lm[6], lm[0]) * 1.08 && dist(lm[8], lm[5]) > dist(lm[6], lm[5]) * 1.2;
+    }
+
+    validateHandDetection(result, { checkGuide = true } = {}) {
         const lm = result?.landmarks?.[0];
         if (!lm || lm.length < 21) {
             return {
@@ -552,62 +585,121 @@ class SuperFingerApp {
                 reason: 'no_hand',
                 fingerDetected: false,
                 fingerExtended: false,
-                palmFacing: false,
                 insideGuide: false,
                 tip: null,
+                tipViewport: null,
             };
         }
 
-        const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-        const fingerKey = this.selectedFinger || 'index_right';
+        const preferredKey = this.selectedFinger || 'index_right';
+        let activeKey = preferredKey;
+        let fingerExtended = this.isFingerExtended(lm, preferredKey);
 
-        let fingerExtended = false;
-        if (fingerKey.startsWith('thumb_')) {
-            fingerExtended = dist(lm[4], lm[17]) > dist(lm[3], lm[17]) * 1.04 && dist(lm[4], lm[0]) > dist(lm[2], lm[0]) * 1.15;
-        } else if (fingerKey.startsWith('middle_')) {
-            fingerExtended = dist(lm[12], lm[0]) > dist(lm[10], lm[0]) * 1.12 && dist(lm[12], lm[9]) > dist(lm[10], lm[9]) * 1.35;
-        } else {
-            fingerExtended = dist(lm[8], lm[0]) > dist(lm[6], lm[0]) * 1.12 && dist(lm[8], lm[5]) > dist(lm[6], lm[5]) * 1.35;
+        if (!fingerExtended) {
+            const fallbackCandidates = [
+                { key: 'index_right', idx: 8 },
+                { key: 'thumb_right', idx: 4 },
+                { key: 'middle_right', idx: 12 },
+            ];
+            let bestDist = Infinity;
+            for (const cand of fallbackCandidates) {
+                if (this.isFingerExtended(lm, cand.key)) {
+                    const mapped = checkGuide ? this.mapLandmarkToViewport(lm[cand.idx]) : { vx: lm[cand.idx].x, vy: lm[cand.idx].y };
+                    const centerDist = Math.hypot(mapped.vx - 0.5, mapped.vy - 0.46);
+                    if (centerDist < bestDist) {
+                        bestDist = centerDist;
+                        activeKey = cand.key;
+                        fingerExtended = true;
+                    }
+                }
+            }
         }
 
-        const handedness = result?.handedness?.[0]?.[0]?.categoryName || result?.handednesses?.[0]?.[0]?.categoryName;
-        const v1x = lm[5].x - lm[0].x;
-        const v1y = lm[5].y - lm[0].y;
-        const v2x = lm[17].x - lm[0].x;
-        const v2y = lm[17].y - lm[0].y;
-        const cross = v1x * v2y - v1y * v2x;
-
-        let palmFacing = false;
-        if (handedness === 'Left') {
-            palmFacing = cross > 0.002;
-        } else if (handedness === 'Right') {
-            palmFacing = cross < -0.002;
-        } else {
-            palmFacing = Math.abs(cross) > 0.002;
-        }
-
-        const tipIdx = FINGERTIP_MAP[fingerKey] || 8;
+        const tipIdx = FINGERTIP_MAP[activeKey] || 8;
         const tip = lm[tipIdx] || lm[8];
-        const insideGuide = Math.abs(tip.x - 0.5) <= 0.25 && Math.abs(tip.y - 0.46) <= 0.27;
+        const tipViewport = checkGuide ? this.mapLandmarkToViewport(tip) : { vx: tip.x, vy: tip.y, px: tip.x, py: tip.y };
+        const insideGuide = !checkGuide || (Math.abs(tipViewport.vx - 0.5) <= 0.32 && Math.abs(tipViewport.vy - 0.48) <= 0.34);
 
         let reason = 'ok';
         if (!fingerExtended) {
             reason = 'curled_finger';
-        } else if (!palmFacing) {
-            reason = 'back_of_hand';
         } else if (!insideGuide) {
             reason = 'outside_guide';
         }
 
         return {
-            valid: fingerExtended && palmFacing && insideGuide,
+            valid: fingerExtended && insideGuide,
             reason,
             fingerDetected: true,
             fingerExtended,
-            palmFacing,
             insideGuide,
             tip,
+            tipViewport,
         };
+    }
+
+    drawLiveHud(landmarks, validation) {
+        const canvas = this.els.hudCanvas;
+        const viewport = this.els.cameraViewport;
+        if (!canvas || !viewport) return;
+
+        const cw = viewport.clientWidth || 320;
+        const ch = viewport.clientHeight || 426;
+        if (canvas.width !== cw || canvas.height !== ch) {
+            canvas.width = cw;
+            canvas.height = ch;
+        }
+
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.clearRect(0, 0, cw, ch);
+
+        if (this.els.ovalGuide) {
+            this.els.ovalGuide.setAttribute('stroke', validation.valid ? '#34D399' : 'rgba(255,255,255,0.42)');
+        }
+
+        if (!landmarks || landmarks.length < 21) {
+            return;
+        }
+
+        const pts = landmarks.map((lm) => this.mapLandmarkToViewport(lm));
+        const connections = HandLandmarker.HAND_CONNECTIONS || [];
+
+        ctx.save();
+        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = validation.valid ? 'rgba(52, 211, 153, 0.55)' : 'rgba(56, 239, 245, 0.42)';
+        for (const conn of connections) {
+            const a = pts[conn.start];
+            const b = pts[conn.end];
+            if (!a || !b) continue;
+            ctx.beginPath();
+            ctx.moveTo(a.px, a.py);
+            ctx.lineTo(b.px, b.py);
+            ctx.stroke();
+        }
+
+        for (let i = 0; i < pts.length; i++) {
+            ctx.beginPath();
+            ctx.arc(pts[i].px, pts[i].py, 2.4, 0, Math.PI * 2);
+            ctx.fillStyle = validation.valid ? 'rgba(52, 211, 153, 0.8)' : 'rgba(255, 255, 255, 0.65)';
+            ctx.fill();
+        }
+
+        if (validation.tipViewport) {
+            const { px, py } = validation.tipViewport;
+            const reticleColor = validation.valid ? '#34D399' : '#FBBF24';
+            ctx.beginPath();
+            ctx.arc(px, py, 16, 0, Math.PI * 2);
+            ctx.lineWidth = 2.2;
+            ctx.strokeStyle = reticleColor;
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(px, py, 4, 0, Math.PI * 2);
+            ctx.fillStyle = reticleColor;
+            ctx.fill();
+        }
+        ctx.restore();
     }
 
     startDetectionLoop() {
@@ -615,6 +707,7 @@ class SuperFingerApp {
         probeCanvas.width = 96;
         probeCanvas.height = 128;
         const probeCtx = probeCanvas.getContext('2d', { willReadFrequently: true });
+        this.detectErrorCount = 0;
 
         const step = (now) => {
             if (this.isCapturing || !this.stream || !this.els.video) {
@@ -629,25 +722,41 @@ class SuperFingerApp {
                     reason: 'no_hand',
                     fingerDetected: false,
                     fingerExtended: false,
-                    palmFacing: false,
                     insideGuide: false,
                     tip: null,
+                    tipViewport: null,
                 };
+                let landmarks = null;
                 let stable = false;
                 let goodLight = false;
 
                 try {
-                    const res = this.handLandmarker.detectForVideo(this.els.video, now);
-                    validation = this.validateHandDetection(res);
+                    const ts = Math.max(this.lastVideoTs + 1, Math.round(now));
+                    this.lastVideoTs = ts;
+                    const res = this.handLandmarker.detectForVideo(this.els.video, ts);
+                    landmarks = res?.landmarks?.[0] || null;
+                    validation = this.validateHandDetection(res, { checkGuide: true });
+                    this.detectErrorCount = 0;
 
                     if (validation.valid && this.lastTipNorm) {
-                        const delta = Math.hypot(validation.tip.x - this.lastTipNorm.x, validation.tip.y - this.lastTipNorm.y);
-                        stable = delta < 0.025;
+                        const delta = Math.hypot(
+                            validation.tipViewport.vx - this.lastTipNorm.x,
+                            validation.tipViewport.vy - this.lastTipNorm.y
+                        );
+                        stable = delta < 0.045;
                     }
-                    this.lastTipNorm = validation.tip ? { x: validation.tip.x, y: validation.tip.y } : null;
-                } catch {
+                    this.lastTipNorm = validation.tipViewport
+                        ? { x: validation.tipViewport.vx, y: validation.tipViewport.vy }
+                        : null;
+                    this.lastDetectedTip = validation.tip || null;
+                } catch (err) {
                     this.lastTipNorm = null;
+                    this.lastDetectedTip = null;
+                    this.detectErrorCount += 1;
+                    console.warn('MediaPipe detectForVideo error:', err);
                 }
+
+                this.drawLiveHud(landmarks, validation);
 
                 if (probeCtx && this.els.video.videoWidth > 0) {
                     const vw = this.els.video.videoWidth;
@@ -659,13 +768,13 @@ class SuperFingerApp {
                         lumaSum += imgData[i] * 0.299 + imgData[i + 1] * 0.587 + imgData[i + 2] * 0.114;
                     }
                     const meanLuma = lumaSum / (imgData.length / 16);
-                    goodLight = meanLuma >= 42 && meanLuma <= 235;
+                    goodLight = meanLuma >= 28 && meanLuma <= 245;
                 }
 
                 this.updateStatusPills(
-                    validation.fingerDetected && validation.fingerExtended,
-                    validation.palmFacing,
-                    stable,
+                    validation.fingerDetected,
+                    validation.fingerExtended,
+                    validation.insideGuide,
                     goodLight
                 );
 
@@ -678,30 +787,30 @@ class SuperFingerApp {
                     this.steadyFrames = 0;
                 }
 
-                const lockPct = Math.min(1, this.steadyFrames / 11);
+                const lockPct = Math.min(1, this.steadyFrames / 6);
                 this.setLockProgress(lockPct);
 
                 if (this.els.captureBtn) {
-                    this.els.captureBtn.disabled = !validation.valid;
+                    this.els.captureBtn.disabled = !(validation.fingerDetected && validation.fingerExtended);
                 }
 
                 if (this.els.cameraStatusHint) {
-                    if (validation.reason === 'no_hand') {
+                    if (this.detectErrorCount >= 5) {
+                        this.els.cameraStatusHint.textContent = 'Pemindai mengalami kendala frame — gunakan tombol "Ambil Foto Manual" di bawah.';
+                    } else if (validation.reason === 'no_hand') {
                         this.els.cameraStatusHint.textContent = 'Tampilkan jari bersama sebagian telapak (±12–18 cm dari lensa)';
                     } else if (validation.reason === 'curled_finger') {
-                        this.els.cameraStatusHint.textContent = 'Luruskan jari yang dipilih, jangan mengepal';
-                    } else if (validation.reason === 'back_of_hand') {
-                        this.els.cameraStatusHint.textContent = 'Hadapkan sisi telapak / sidik jari ke kamera (bukan sisi kuku)';
+                        this.els.cameraStatusHint.textContent = 'Luruskan salah satu jari, jangan mengepal';
                     } else if (validation.reason === 'outside_guide') {
-                        this.els.cameraStatusHint.textContent = 'Geser ujung jari agar pas di dalam bingkai oval';
+                        this.els.cameraStatusHint.textContent = 'Geser ujung jari agar titik target masuk ke dalam oval';
                     } else if (!goodLight) {
                         this.els.cameraStatusHint.textContent = 'Cari pencahayaan lebih terang atau nyalakan lampu kilat';
-                    } else if (this.steadyFrames < 11) {
-                        this.els.cameraStatusHint.textContent = 'Tahan sebentar... mengunci kontur ujung jari';
+                    } else if (this.steadyFrames < 6) {
+                        this.els.cameraStatusHint.textContent = 'Terkunci! Tahan sebentar untuk memindai...';
                     }
                 }
 
-                if (this.steadyFrames >= 11) {
+                if (this.steadyFrames >= 6) {
                     this.captureFromVideo(validation.tip);
                     return;
                 }
@@ -713,7 +822,7 @@ class SuperFingerApp {
         this.detectLoopId = requestAnimationFrame(step);
     }
 
-    updateStatusPills(fingerOk, palmOk, stableOk, lightOk) {
+    updateStatusPills(fingerOk, extendedOk, guideOk, lightOk) {
         const applyPill = (el, active) => {
             if (!el) return;
             el.classList.toggle('bg-emerald-500/20', active);
@@ -725,8 +834,8 @@ class SuperFingerApp {
         };
 
         applyPill(this.els.pillFinger, fingerOk);
-        applyPill(this.els.pillPalm, palmOk);
-        applyPill(this.els.pillStable, stableOk);
+        applyPill(this.els.pillExtended, extendedOk);
+        applyPill(this.els.pillGuide, guideOk);
         applyPill(this.els.pillLight, lightOk);
     }
 
@@ -840,7 +949,7 @@ class SuperFingerApp {
 
             await this.ensureLandmarkerMode('IMAGE');
             const detection = this.handLandmarker.detect(img);
-            const validation = this.validateHandDetection(detection);
+            const validation = this.validateHandDetection(detection, { checkGuide: false });
 
             if (!validation.fingerDetected) {
                 this.isCapturing = false;
@@ -856,17 +965,7 @@ class SuperFingerApp {
                 this.isCapturing = false;
                 await this.openCamera();
                 this.showCameraFallback(
-                    'Foto ditolak: jari yang dipilih tampak menekuk atau mengepal. Luruskan jari tersebut lalu ambil foto ulang.',
-                    { hideLiveViewport: !window.isSecureContext }
-                );
-                return;
-            }
-
-            if (!validation.palmFacing) {
-                this.isCapturing = false;
-                await this.openCamera();
-                this.showCameraFallback(
-                    'Foto ditolak: hadapkan sisi telapak / sidik jari ke kamera (bukan punggung tangan atau sisi kuku).',
+                    'Foto ditolak: jari tampak menekuk atau mengepal. Luruskan jari tersebut lalu ambil foto ulang.',
                     { hideLiveViewport: !window.isSecureContext }
                 );
                 return;

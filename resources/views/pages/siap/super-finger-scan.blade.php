@@ -207,11 +207,12 @@
 
             <div id="sf-camera-viewport" class="relative mx-auto aspect-[3/4] w-full max-w-sm overflow-hidden rounded-2xl bg-black">
                 <video id="sf-video" playsinline autoplay muted class="h-full w-full object-cover"></video>
+                <canvas id="sf-hud-canvas" class="pointer-events-none absolute inset-0 h-full w-full"></canvas>
 
                 <!-- Biometric Oval Overlay -->
                 <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
                     <svg viewBox="0 0 260 320" class="h-[78%] w-[78%]">
-                        <ellipse cx="130" cy="155" rx="90" ry="118" fill="none" stroke="rgba(255,255,255,0.38)" stroke-width="2" stroke-dasharray="6 6" />
+                        <ellipse id="sf-oval-guide" cx="130" cy="155" rx="90" ry="118" fill="none" stroke="rgba(255,255,255,0.42)" stroke-width="2" stroke-dasharray="6 6" />
                         <circle id="sf-lock-ring-progress" cx="130" cy="155" r="108" fill="none" stroke="#38EFF5" stroke-width="4" stroke-linecap="round" transform="rotate(-90 130 155)" />
                     </svg>
                 </div>
@@ -221,14 +222,14 @@
                     <span id="sf-pill-finger" class="rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-stone-300 transition">
                         Jari Terdeteksi
                     </span>
-                    <span id="sf-pill-palm" class="rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-stone-300 transition">
-                        Sisi Telapak
+                    <span id="sf-pill-extended" class="rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-stone-300 transition">
+                        Jari Lurus
                     </span>
-                    <span id="sf-pill-stable" class="rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-stone-300 transition">
-                        Posisi Stabil
+                    <span id="sf-pill-guide" class="rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-stone-300 transition">
+                        Di Dalam Oval
                     </span>
                     <span id="sf-pill-light" class="rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-stone-300 transition">
-                        Cahaya &amp; Fokus
+                        Cahaya Baik
                     </span>
                 </div>
 
