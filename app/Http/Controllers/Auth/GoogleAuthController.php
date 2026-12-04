@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\ImageService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -29,12 +30,13 @@ class GoogleAuthController extends Controller
     {
         try {
             $googleUser = Socialite::driver('google')->user();
+            $avatarUrl = ImageService::sanitizeExternalUrl($googleUser->avatar);
 
             $existingUser = User::where('email', $googleUser->email)->first();
 
             if ($existingUser) {
-                if (! $existingUser->profile_photo && $googleUser->avatar) {
-                    $existingUser->update(['profile_photo' => $googleUser->avatar]);
+                if (! $existingUser->profile_photo && $avatarUrl) {
+                    $existingUser->update(['profile_photo' => $avatarUrl]);
                 }
 
                 $this->loginUser($existingUser, $request);
@@ -58,7 +60,7 @@ class GoogleAuthController extends Controller
                 'first_name' => $firstName,
                 'last_name' => $lastName,
                 'email' => $googleUser->email,
-                'avatar' => $googleUser->avatar,
+                'avatar' => $avatarUrl,
                 'google_id' => $googleUser->id,
             ]);
 

@@ -1537,6 +1537,7 @@ return [
     'msg_error_jenis_item_tidak_valid' => 'Jenis item tidak valid.',
     'msg_success_user_berhasil_ditambahkan' => 'User berhasil ditambahkan.',
     'msg_success_user_berhasil_diperbarui' => 'User berhasil diperbarui!',
+    'msg_error_gagal_mengunggah_foto' => 'Gagal menyimpan foto. Silakan coba lagi.',
     'msg_error_kamu_tidak_bisa_menghapus_akunmu_sendiri' => 'Kamu tidak bisa menghapus akunmu sendiri.',
     'msg_success_user_berhasil_dihapus' => 'User berhasil dihapus.',
     'msg_success_role_user_berhasil_diubah' => 'Role user berhasil diubah.',

@@ -15,7 +15,7 @@ use App\Models\User;
 use App\Services\ImageService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -73,12 +73,33 @@ class AdminController extends Controller
             'profile_photo_file' => 'nullable|image|max:20480',
         ]);
 
+        unset($data['profile_photo_file']);
+        $uploadedPhoto = null;
+
         if ($request->hasFile('profile_photo_file')) {
-            $data['profile_photo'] = ImageService::uploadAndCompress($request->file('profile_photo_file'), 'users', 800, 80);
+            try {
+                $uploadedPhoto = ImageService::uploadAndCompress($request->file('profile_photo_file'), 'users', 800, 80);
+                $data['profile_photo'] = $uploadedPhoto;
+            } catch (\Throwable $e) {
+                Log::error('Failed to upload user profile photo during store.', ['error' => $e->getMessage()]);
+
+                return back()
+                    ->withInput($request->except(['password', 'password_confirmation']))
+                    ->with('error', __('app.msg_error_gagal_mengunggah_foto'));
+            }
         }
 
         $data['password'] = bcrypt($data['password']);
-        User::create($data);
+
+        try {
+            User::create($data);
+        } catch (\Throwable $e) {
+            if ($uploadedPhoto) {
+                ImageService::deletePublicFile($uploadedPhoto);
+            }
+
+            throw $e;
+        }
 
         return redirect()->route('admin.users')->with('success', __('app.msg_success_user_berhasil_ditambahkan'));
     }
@@ -100,16 +121,29 @@ class AdminController extends Controller
             'profile_photo_file' => 'nullable|image|max:20480',
         ]);
 
+        unset($data['profile_photo_file']);
+        $oldPhoto = $user->profile_photo;
+        $newPhoto = null;
+        $shouldDeleteOldPhoto = false;
+
         if ($request->hasFile('profile_photo_file')) {
-            if ($user->profile_photo && str_starts_with($user->profile_photo, '/storage/')) {
-                Storage::disk('public')->delete(str_replace('/storage/', '', $user->profile_photo));
+            try {
+                $newPhoto = ImageService::uploadAndCompress($request->file('profile_photo_file'), 'users', 800, 80);
+                $data['profile_photo'] = $newPhoto;
+                $shouldDeleteOldPhoto = true;
+            } catch (\Throwable $e) {
+                Log::error('Failed to upload user profile photo during update.', [
+                    'user_id' => $user->id,
+                    'error' => $e->getMessage(),
+                ]);
+
+                return back()
+                    ->withInput($request->except(['password', 'password_confirmation']))
+                    ->with('error', __('app.msg_error_gagal_mengunggah_foto'));
             }
-            $data['profile_photo'] = ImageService::uploadAndCompress($request->file('profile_photo_file'), 'users', 800, 80);
         } elseif ($request->boolean('remove_photo')) {
-            if ($user->profile_photo && str_starts_with($user->profile_photo, '/storage/')) {
-                Storage::disk('public')->delete(str_replace('/storage/', '', $user->profile_photo));
-            }
             $data['profile_photo'] = null;
+            $shouldDeleteOldPhoto = true;
         }
 
         if (! empty($data['password'])) {
@@ -118,7 +152,19 @@ class AdminController extends Controller
             unset($data['password']);
         }
 
-        $user->update($data);
+        try {
+            $user->update($data);
+        } catch (\Throwable $e) {
+            if ($newPhoto) {
+                ImageService::deletePublicFile($newPhoto);
+            }
+
+            throw $e;
+        }
+
+        if ($shouldDeleteOldPhoto && $oldPhoto && $oldPhoto !== $newPhoto) {
+            ImageService::deletePublicFile($oldPhoto);
+        }
 
         return redirect()->route('admin.users')->with('success', __('app.msg_success_user_berhasil_diperbarui'));
     }
@@ -177,15 +223,35 @@ class AdminController extends Controller
             'thumbnail' => 'nullable|image|max:20480',
         ]);
 
-        $course = Course::create($data);
+        unset($data['thumbnail']);
+        $uploadedThumbnail = null;
 
         if ($request->hasFile('thumbnail')) {
-            $url = ImageService::uploadAndCompress($request->file('thumbnail'), 'pictures', 1200, 80);
-            $course->pictures()->create([
-                'type' => 'thumbnail',
-                'url' => $url,
-                'order' => 1,
-            ]);
+            try {
+                $uploadedThumbnail = ImageService::uploadAndCompress($request->file('thumbnail'), 'pictures', 1200, 80);
+            } catch (\Throwable $e) {
+                Log::error('Failed to upload course thumbnail during store.', ['error' => $e->getMessage()]);
+
+                return back()->withInput()->with('error', __('app.msg_error_gagal_mengunggah_foto'));
+            }
+        }
+
+        try {
+            $course = Course::create($data);
+
+            if ($uploadedThumbnail) {
+                $course->pictures()->create([
+                    'type' => 'thumbnail',
+                    'url' => $uploadedThumbnail,
+                    'order' => 1,
+                ]);
+            }
+        } catch (\Throwable $e) {
+            if ($uploadedThumbnail) {
+                ImageService::deletePublicFile($uploadedThumbnail);
+            }
+
+            throw $e;
         }
 
         // Create chapters if provided
@@ -236,23 +302,50 @@ class AdminController extends Controller
             'thumbnail' => 'nullable|image|max:20480',
         ]);
 
-        $course->update($data);
+        unset($data['thumbnail']);
+        $uploadedThumbnail = null;
 
         if ($request->hasFile('thumbnail')) {
-            $url = ImageService::uploadAndCompress($request->file('thumbnail'), 'pictures', 1200, 80);
-            $picture = $course->pictures()->where('type', 'thumbnail')->first();
-            if ($picture) {
-                if (str_starts_with($picture->url, '/storage/')) {
-                    Storage::disk('public')->delete(str_replace('/storage/', '', $picture->url));
-                }
-                $picture->update(['url' => $url]);
-            } else {
-                $course->pictures()->create([
-                    'type' => 'thumbnail',
-                    'url' => $url,
-                    'order' => 1,
+            try {
+                $uploadedThumbnail = ImageService::uploadAndCompress($request->file('thumbnail'), 'pictures', 1200, 80);
+            } catch (\Throwable $e) {
+                Log::error('Failed to upload course thumbnail during update.', [
+                    'course_id' => $course->id,
+                    'error' => $e->getMessage(),
                 ]);
+
+                return back()->withInput()->with('error', __('app.msg_error_gagal_mengunggah_foto'));
             }
+        }
+
+        $oldPictureUrl = null;
+
+        try {
+            $course->update($data);
+
+            if ($uploadedThumbnail) {
+                $picture = $course->pictures()->where('type', 'thumbnail')->first();
+                if ($picture) {
+                    $oldPictureUrl = $picture->url;
+                    $picture->update(['url' => $uploadedThumbnail]);
+                } else {
+                    $course->pictures()->create([
+                        'type' => 'thumbnail',
+                        'url' => $uploadedThumbnail,
+                        'order' => 1,
+                    ]);
+                }
+            }
+        } catch (\Throwable $e) {
+            if ($uploadedThumbnail) {
+                ImageService::deletePublicFile($uploadedThumbnail);
+            }
+
+            throw $e;
+        }
+
+        if ($oldPictureUrl && $oldPictureUrl !== $uploadedThumbnail) {
+            ImageService::deletePublicFile($oldPictureUrl);
         }
 
         return redirect()->route('admin.courses.manage', $course)->with('success', __('app.msg_success_kursus_berhasil_diperbarui'));
@@ -385,15 +478,35 @@ class AdminController extends Controller
             'thumbnail' => 'nullable|image|max:20480',
         ]);
 
-        $bootcamp = Bootcamp::create($data);
+        unset($data['thumbnail']);
+        $uploadedThumbnail = null;
 
         if ($request->hasFile('thumbnail')) {
-            $url = ImageService::uploadAndCompress($request->file('thumbnail'), 'pictures', 1200, 80);
-            $bootcamp->pictures()->create([
-                'type' => 'thumbnail',
-                'url' => $url,
-                'order' => 1,
-            ]);
+            try {
+                $uploadedThumbnail = ImageService::uploadAndCompress($request->file('thumbnail'), 'pictures', 1200, 80);
+            } catch (\Throwable $e) {
+                Log::error('Failed to upload bootcamp thumbnail during store.', ['error' => $e->getMessage()]);
+
+                return back()->withInput()->with('error', __('app.msg_error_gagal_mengunggah_foto'));
+            }
+        }
+
+        try {
+            $bootcamp = Bootcamp::create($data);
+
+            if ($uploadedThumbnail) {
+                $bootcamp->pictures()->create([
+                    'type' => 'thumbnail',
+                    'url' => $uploadedThumbnail,
+                    'order' => 1,
+                ]);
+            }
+        } catch (\Throwable $e) {
+            if ($uploadedThumbnail) {
+                ImageService::deletePublicFile($uploadedThumbnail);
+            }
+
+            throw $e;
         }
 
         // Create sessions if provided
@@ -441,23 +554,50 @@ class AdminController extends Controller
             'thumbnail' => 'nullable|image|max:20480',
         ]);
 
-        $bootcamp->update($data);
+        unset($data['thumbnail']);
+        $uploadedThumbnail = null;
 
         if ($request->hasFile('thumbnail')) {
-            $url = ImageService::uploadAndCompress($request->file('thumbnail'), 'pictures', 1200, 80);
-            $picture = $bootcamp->pictures()->where('type', 'thumbnail')->first();
-            if ($picture) {
-                if (str_starts_with($picture->url, '/storage/')) {
-                    Storage::disk('public')->delete(str_replace('/storage/', '', $picture->url));
-                }
-                $picture->update(['url' => $url]);
-            } else {
-                $bootcamp->pictures()->create([
-                    'type' => 'thumbnail',
-                    'url' => $url,
-                    'order' => 1,
+            try {
+                $uploadedThumbnail = ImageService::uploadAndCompress($request->file('thumbnail'), 'pictures', 1200, 80);
+            } catch (\Throwable $e) {
+                Log::error('Failed to upload bootcamp thumbnail during update.', [
+                    'bootcamp_id' => $bootcamp->id,
+                    'error' => $e->getMessage(),
                 ]);
+
+                return back()->withInput()->with('error', __('app.msg_error_gagal_mengunggah_foto'));
             }
+        }
+
+        $oldPictureUrl = null;
+
+        try {
+            $bootcamp->update($data);
+
+            if ($uploadedThumbnail) {
+                $picture = $bootcamp->pictures()->where('type', 'thumbnail')->first();
+                if ($picture) {
+                    $oldPictureUrl = $picture->url;
+                    $picture->update(['url' => $uploadedThumbnail]);
+                } else {
+                    $bootcamp->pictures()->create([
+                        'type' => 'thumbnail',
+                        'url' => $uploadedThumbnail,
+                        'order' => 1,
+                    ]);
+                }
+            }
+        } catch (\Throwable $e) {
+            if ($uploadedThumbnail) {
+                ImageService::deletePublicFile($uploadedThumbnail);
+            }
+
+            throw $e;
+        }
+
+        if ($oldPictureUrl && $oldPictureUrl !== $uploadedThumbnail) {
+            ImageService::deletePublicFile($oldPictureUrl);
         }
 
         return redirect()->route('admin.bootcamps')->with('success', __('app.msg_success_bootcamp_berhasil_diperbarui'));
@@ -521,14 +661,32 @@ class AdminController extends Controller
             'banner_image' => 'nullable|image|max:20480',
         ]);
 
+        unset($data['banner_image']);
+        $uploadedBanner = null;
+
         if ($request->hasFile('banner_image')) {
-            $data['banner_url'] = ImageService::uploadAndCompress($request->file('banner_image'), 'events', 1200, 80);
+            try {
+                $uploadedBanner = ImageService::uploadAndCompress($request->file('banner_image'), 'events', 1200, 80);
+                $data['banner_url'] = $uploadedBanner;
+            } catch (\Throwable $e) {
+                Log::error('Failed to upload event banner during store.', ['error' => $e->getMessage()]);
+
+                return back()->withInput()->with('error', __('app.msg_error_gagal_mengunggah_foto'));
+            }
         }
 
         $data['slug'] = Str::slug($data['title']).'-'.time();
         $data['created_by'] = auth()->id();
 
-        Event::create($data);
+        try {
+            Event::create($data);
+        } catch (\Throwable $e) {
+            if ($uploadedBanner) {
+                ImageService::deletePublicFile($uploadedBanner);
+            }
+
+            throw $e;
+        }
 
         return redirect()->route('admin.events')->with('success', __('app.msg_success_event_berhasil_ditambahkan'));
     }
@@ -560,22 +718,45 @@ class AdminController extends Controller
             'banner_image' => 'nullable|image|max:20480',
         ]);
 
+        unset($data['banner_image']);
+        $oldBanner = $event->banner_url;
+        $newBanner = null;
+        $shouldDeleteOldBanner = false;
+
         if ($request->hasFile('banner_image')) {
-            if ($event->banner_url && str_starts_with($event->banner_url, '/storage/')) {
-                Storage::disk('public')->delete(str_replace('/storage/', '', $event->banner_url));
+            try {
+                $newBanner = ImageService::uploadAndCompress($request->file('banner_image'), 'events', 1200, 80);
+                $data['banner_url'] = $newBanner;
+                $shouldDeleteOldBanner = true;
+            } catch (\Throwable $e) {
+                Log::error('Failed to upload event banner during update.', [
+                    'event_id' => $event->id,
+                    'error' => $e->getMessage(),
+                ]);
+
+                return back()->withInput()->with('error', __('app.msg_error_gagal_mengunggah_foto'));
             }
-            $data['banner_url'] = ImageService::uploadAndCompress($request->file('banner_image'), 'events', 1200, 80);
         } elseif ($request->boolean('remove_banner')) {
-            if ($event->banner_url && str_starts_with($event->banner_url, '/storage/')) {
-                Storage::disk('public')->delete(str_replace('/storage/', '', $event->banner_url));
-            }
             $data['banner_url'] = null;
+            $shouldDeleteOldBanner = true;
         }
 
         $data['slug'] = Str::slug($data['title']).'-'.time();
         $data['created_by'] = auth()->id();
 
-        $event->update($data);
+        try {
+            $event->update($data);
+        } catch (\Throwable $e) {
+            if ($newBanner) {
+                ImageService::deletePublicFile($newBanner);
+            }
+
+            throw $e;
+        }
+
+        if ($shouldDeleteOldBanner && $oldBanner && $oldBanner !== $newBanner) {
+            ImageService::deletePublicFile($oldBanner);
+        }
 
         return redirect()->route('admin.events')->with('success', __('app.msg_success_event_berhasil_diperbarui'));
     }

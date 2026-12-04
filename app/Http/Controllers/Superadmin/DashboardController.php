@@ -132,7 +132,7 @@ class DashboardController extends Controller
             'name' => 'required|string|max:255',
             'email' => 'required|email|unique:users,email,'.$user->id,
             'role' => 'required|in:superadmin,admin,keuangan,marketing,mentor,student',
-            'profile_photo' => 'nullable|url|max:500',
+            'profile_photo' => 'nullable|url|max:2048',
             'bio' => 'nullable|string|max:1000',
         ]);
 

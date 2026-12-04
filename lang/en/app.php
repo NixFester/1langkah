@@ -1537,6 +1537,7 @@ return [
     'msg_error_jenis_item_tidak_valid' => 'Invalid item type.',
     'msg_success_user_berhasil_ditambahkan' => 'User successfully added.',
     'msg_success_user_berhasil_diperbarui' => 'User successfully updated!',
+    'msg_error_gagal_mengunggah_foto' => 'Failed to save photo. Please try again.',
     'msg_error_kamu_tidak_bisa_menghapus_akunmu_sendiri' => 'You cannot delete your own account.',
     'msg_success_user_berhasil_dihapus' => 'User successfully deleted.',
     'msg_success_role_user_berhasil_diubah' => 'User role successfully changed.',

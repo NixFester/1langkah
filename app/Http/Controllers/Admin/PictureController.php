@@ -9,6 +9,7 @@ use App\Models\Picture;
 use App\Services\ImageService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
 class PictureController extends Controller
@@ -25,17 +26,33 @@ class PictureController extends Controller
         $modelType = $type === 'course' ? Course::class : Bootcamp::class;
         $model = $modelType::findOrFail($id);
 
-        $url = ImageService::uploadAndCompress($request->file('image'), 'pictures', 1200, 80);
+        try {
+            $url = ImageService::uploadAndCompress($request->file('image'), 'pictures', 1200, 80);
+        } catch (\Throwable $e) {
+            Log::error('Failed to upload gallery/thumbnail picture.', [
+                'type' => $type,
+                'model_id' => $id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return back()->withInput()->with('error', __('app.msg_error_gagal_mengunggah_foto'));
+        }
 
         // Create picture with uploaded file URL
-        Picture::create([
-            'pictureable_type' => $modelType,
-            'pictureable_id' => $id,
-            'url' => $url,
-            'type' => $request->type,
-            'description' => $request->description,
-            'order' => $model->pictures()->max('order') + 1,
-        ]);
+        try {
+            Picture::create([
+                'pictureable_type' => $modelType,
+                'pictureable_id' => $id,
+                'url' => $url,
+                'type' => $request->type,
+                'description' => $request->description,
+                'order' => $model->pictures()->max('order') + 1,
+            ]);
+        } catch (\Throwable $e) {
+            ImageService::deletePublicFile($url);
+
+            throw $e;
+        }
 
         return back()->with('success', __('app.msg_success_gambar_berhasil_ditambahkan'));
     }

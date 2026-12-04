@@ -4,9 +4,12 @@ namespace App\Http\Controllers\Student;
 
 use App\Http\Controllers\Controller;
 use App\Models\UserSetting;
+use App\Services\ImageService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class UserSettingController extends Controller
 {
@@ -105,16 +108,38 @@ class UserSettingController extends Controller
         ]);
 
         $settings = UserSetting::findOrCreateForUser(auth()->id());
+        $oldAvatar = $settings->avatar;
 
-        // Delete old avatar if exists
-        if ($settings->avatar) {
-            Storage::disk('public')->delete($settings->avatar);
+        try {
+            $url = ImageService::uploadAndCompress($request->file('avatar'), 'avatars', 800, 80);
+        } catch (\Throwable $e) {
+            Log::error('Failed to upload student setting avatar.', [
+                'user_id' => auth()->id(),
+                'error' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => __('app.msg_error_gagal_mengunggah_foto'),
+            ], 500);
         }
 
-        // Store new avatar
-        $url = \App\Services\ImageService::uploadAndCompress($request->file('avatar'), 'avatars', 800, 80);
-        $settings->avatar = str_replace('/storage/', '', $url);
-        $settings->save();
+        $newAvatarPath = Str::after($url, '/storage/');
+
+        try {
+            $settings->avatar = $newAvatarPath;
+            $settings->save();
+        } catch (\Throwable $e) {
+            if ($newAvatarPath !== '') {
+                Storage::disk('public')->delete($newAvatarPath);
+            }
+
+            throw $e;
+        }
+
+        if ($oldAvatar && $oldAvatar !== $newAvatarPath) {
+            Storage::disk('public')->delete($oldAvatar);
+        }
 
         return response()->json([
             'success' => true,

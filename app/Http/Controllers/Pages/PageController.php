@@ -22,13 +22,14 @@ use App\Services\CatalogService;
 use App\Services\ImageService;
 use App\Services\NotificationService;
 use App\Services\Payment\PaymentService;
+use App\Services\SiapSimulationService;
 use App\Services\XpService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
 
 class PageController extends Controller
@@ -140,7 +141,7 @@ class PageController extends Controller
             'address' => trim($request->address),
             'purpose' => trim($request->purpose),
             'password' => $password,
-            'profile_photo' => $googleData['avatar'] ?? null,
+            'profile_photo' => ImageService::sanitizeExternalUrl($googleData['avatar'] ?? null),
             'role' => 'student',
         ]);
 
@@ -163,10 +164,10 @@ class PageController extends Controller
         $nameParts = preg_split('/\s+/', trim($user->name ?? ''), 2);
 
         $displayUser = clone $user;
-        if (session()->has(\App\Services\SiapSimulationService::SESSION_KEY)) {
+        if (session()->has(SiapSimulationService::SESSION_KEY)) {
             $displayUser->phone = $displayUser->phone ?: '081234567890';
             $displayUser->birth_place = $displayUser->birth_place ?: 'Jakarta';
-            $displayUser->birth_date = $displayUser->birth_date ?: \Carbon\Carbon::parse('2008-05-15');
+            $displayUser->birth_date = $displayUser->birth_date ?: Carbon::parse('2008-05-15');
             $displayUser->address = $displayUser->address ?: 'Jl. Simulasi Pendidikan No. 10, Jakarta Selatan';
             $displayUser->purpose = $displayUser->purpose ?: 'Eksplorasi Minat & Potensi Diri';
         }
@@ -324,16 +325,34 @@ class PageController extends Controller
         ]);
 
         $user = auth()->user();
+        $oldPhoto = $user->profile_photo;
 
-        if ($user->profile_photo && str_starts_with($user->profile_photo, '/storage/')) {
-            $oldPath = str_replace('/storage/', '', $user->profile_photo);
-            if (Storage::disk('public')->exists($oldPath)) {
-                Storage::disk('public')->delete($oldPath);
-            }
+        try {
+            $newPhoto = ImageService::uploadAndCompress($request->file('avatar'), 'users', 800, 80);
+        } catch (\Throwable $e) {
+            Log::error('Failed to upload user avatar.', [
+                'user_id' => $user->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => __('app.msg_error_gagal_mengunggah_foto'),
+            ], 500);
         }
 
-        $user->profile_photo = ImageService::uploadAndCompress($request->file('avatar'), 'users', 800, 80);
-        $user->save();
+        try {
+            $user->profile_photo = $newPhoto;
+            $user->save();
+        } catch (\Throwable $e) {
+            ImageService::deletePublicFile($newPhoto);
+
+            throw $e;
+        }
+
+        if ($oldPhoto && $oldPhoto !== $newPhoto) {
+            ImageService::deletePublicFile($oldPhoto);
+        }
 
         return response()->json([
             'success' => true,
