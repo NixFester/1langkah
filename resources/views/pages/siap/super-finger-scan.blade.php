@@ -12,11 +12,11 @@
         'existingResult' => $existingResult,
         'isLocalDev' => ! empty($isLocalDev),
         'allowTestBypass' => ! empty($canUseTestBypass),
+        'needsBirthDate' => ! empty($needsBirthDate),
         'vendorPaths' => [
             'handModel' => asset('vendor/mediapipe/hand_landmarker.task'),
             'mediapipeWasmDir' => asset('vendor/mediapipe/wasm'),
             'mediapipeWasmBinary' => asset('vendor/mediapipe/wasm/vision_wasm_internal.wasm'),
-            'opencvJs' => asset('vendor/opencv/opencv.js'),
         ],
     ];
 @endphp
@@ -152,8 +152,22 @@
                 @endforeach
             </div>
 
+            @if(! empty($needsBirthDate))
+                <div class="mt-5 rounded-2xl border border-stone-200 bg-stone-50/80 p-4">
+                    <label for="sf-birth-date-input" class="block text-xs font-bold tracking-wide text-[#292C33]">
+                        Lengkapi Tanggal Lahir
+                    </label>
+                    <p class="mt-1 text-xs text-slate-600">
+                        Diperlukan sekali untuk melengkapi data kalibrasi peserta sebelum memindai.
+                    </p>
+                    <input type="date" id="sf-birth-date-input" max="{{ now()->format('Y-m-d') }}" required
+                        class="mt-2.5 block w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-[#292C33] focus:border-[#E50000] focus:outline-none focus:ring-2 focus:ring-red-100">
+                    <p id="sf-birth-date-error" class="mt-2 hidden text-xs font-semibold text-[#E50000]"></p>
+                </div>
+            @endif
+
             <div class="mt-5 rounded-2xl bg-[#EAF1F8] p-4 text-xs leading-6 text-slate-700">
-                <strong class="text-[#292C33]">Tips hasil optimal:</strong> Pastikan ruangan cukup terang, posisikan telapak &amp; ujung jari yang dipilih sekitar <strong>12–18 cm</strong> di depan kamera belakang dengan jari diluruskan (menghadap ke lensa, bukan sisi kuku), lalu tunggu lingkaran pemindai terkunci otomatis.
+                <strong class="text-[#292C33]">Tips pemindaian:</strong> Pastikan ruangan cukup terang, arahkan jarimu ke depan kamera belakang, lalu tekan <strong>Pindai Sekarang</strong> atau tunggu sebentar hingga pemindai terkunci otomatis.
             </div>
 
             <button type="button" id="sf-start-download-btn"
@@ -180,7 +194,7 @@
             </div>
 
             <div class="mt-3 flex items-center justify-between text-xs text-slate-300">
-                <span id="sf-loading-bytes" class="tabular-nums">0.0 MB / 35.8 MB</span>
+                <span id="sf-loading-bytes" class="tabular-nums">0.0 MB / 22.5 MB</span>
                 <span>Diunduh sekali &amp; tersimpan di cache browser</span>
             </div>
 
@@ -222,19 +236,13 @@
                     <span id="sf-pill-finger" class="rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-stone-300 transition">
                         Jari Terdeteksi
                     </span>
-                    <span id="sf-pill-extended" class="rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-stone-300 transition">
-                        Jari Lurus
-                    </span>
-                    <span id="sf-pill-guide" class="rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-stone-300 transition">
-                        Di Dalam Oval
-                    </span>
-                    <span id="sf-pill-light" class="rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-stone-300 transition">
-                        Cahaya Baik
+                    <span id="sf-pill-ready" class="rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-stone-300 transition">
+                        Siap Pindai
                     </span>
                 </div>
 
                 <div class="pointer-events-none absolute inset-x-4 bottom-4 rounded-xl bg-black/65 px-3 py-2 text-center text-xs text-slate-200 backdrop-blur-sm">
-                    <span id="sf-camera-hint">Tampilkan jari bersama sebagian telapak (±12–18 cm dari lensa)</span>
+                    <span id="sf-camera-hint">Arahkan jari ke kamera lalu tekan Pindai Sekarang atau tunggu sebentar</span>
                 </div>
             </div>
 
@@ -303,13 +311,13 @@
         <div class="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm md:p-8">
             <div class="flex flex-wrap items-start justify-between gap-4">
                 <div>
-                    <span id="sf-res-badge" class="inline-flex rounded-full bg-red-50 px-3 py-1 text-xs font-bold tracking-wider text-[#B91C1C]">
-                        POLA TERDETEKSI
+                    <span id="sf-res-badge" class="inline-flex rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-bold tracking-wider text-[#B91C1C]">
+                        PROFIL TERDETEKSI
                     </span>
-                    <h2 id="sf-res-title" class="mt-3 font-display text-2xl font-semibold text-[#292C33] md:text-3xl">
-                        Potensi Dasar Kecerdasan
+                    <h2 id="sf-res-pattern" class="mt-3 font-display text-2xl font-semibold text-[#292C33] md:text-3xl">
+                        Profil Potensi Dasar
                     </h2>
-                    <p id="sf-res-pattern" class="mt-1 text-sm font-semibold text-blue-700"></p>
+                    <p id="sf-res-title" class="mt-1 text-sm font-semibold text-slate-700"></p>
                     <p id="sf-res-finger" class="mt-1 text-xs text-slate-500"></p>
                 </div>
                 <button type="button" id="sf-rescan-btn"
@@ -381,18 +389,18 @@
             </p>
 
             <div class="mt-5 flex flex-wrap gap-3">
-                @if($miAssessment)
-                    <a href="{{ $miAttempt ? route('siap.results', $miAttempt) : route('siap.intro', $miAssessment) }}"
+                @if($psychoAssessment)
+                    <a href="{{ $psychoAttempt ? route('siap.results', $psychoAttempt) : route('siap.intro', $psychoAssessment) }}"
                         class="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#E50000] px-5 py-3 text-sm font-semibold text-white transition hover:bg-red-700">
-                        <span>{{ $miAttempt ? 'Bandingkan dengan Hasil Multiple Intelligence' : 'Uji Kecocokan lewat Multiple Intelligence Test' }}</span>
+                        <span>{{ $psychoAttempt ? 'Bandingkan dengan Hasil Psycho Geometric' : 'Uji Faktual lewat Psycho Geometric Test' }}</span>
                         <x-icon name="arrowRight" class="h-4 w-4" />
                     </a>
                 @endif
 
-                @if($psychoAssessment)
-                    <a href="{{ $psychoAttempt ? route('siap.results', $psychoAttempt) : route('siap.intro', $psychoAssessment) }}"
+                @if($miAssessment)
+                    <a href="{{ $miAttempt ? route('siap.results', $miAttempt) : route('siap.intro', $miAssessment) }}"
                         class="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-stone-300 bg-white px-5 py-3 text-sm font-semibold text-[#292C33] transition hover:bg-stone-50">
-                        <span>{{ $psychoAttempt ? 'Lihat Hasil Psycho Geometric' : 'Lanjut ke Psycho Geometric Test' }}</span>
+                        <span>{{ $miAttempt ? 'Lihat Hasil Multiple Intelligence' : 'Lanjut ke Multiple Intelligence Test' }}</span>
                     </a>
                 @endif
             </div>

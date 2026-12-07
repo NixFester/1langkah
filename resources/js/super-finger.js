@@ -5,7 +5,6 @@ import QRCode from 'qrcode';
 const FALLBACK_BYTES = {
     model: 7819105,
     wasm: 14665716,
-    opencv: 13298869,
 };
 
 const FINGERTIP_MAP = {
@@ -68,57 +67,27 @@ async function fetchWithProgress(url, fallbackTotal, onProgress) {
     return merged;
 }
 
-async function resolveOpenCvRuntime(scriptBytes) {
-    if (window.cv && window.cv.Mat) {
-        return window.cv;
-    }
+function computeSkinRatioFromImageData(imageData) {
+    const data = imageData.data;
+    let totalSamples = 0;
+    let skinSamples = 0;
 
-    if (window.cv instanceof Promise) {
-        window.cv = await window.cv;
-        return window.cv;
-    }
+    for (let i = 0; i < data.length; i += 8) {
+        const r = data[i];
+        const g = data[i + 1];
+        const b = data[i + 2];
 
-    const blob = new Blob([scriptBytes], { type: 'application/javascript' });
-    const blobUrl = URL.createObjectURL(blob);
+        const y = 0.299 * r + 0.587 * g + 0.114 * b;
+        const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
+        const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
 
-    try {
-        await new Promise((resolve, reject) => {
-            const script = document.createElement('script');
-            script.src = blobUrl;
-            script.async = true;
-            script.onload = () => resolve();
-            script.onerror = () => reject(new Error('Gagal memuat OpenCV.js'));
-            document.head.appendChild(script);
-        });
-    } finally {
-        URL.revokeObjectURL(blobUrl);
-    }
-
-    let cvCandidate = window.cv;
-    if (cvCandidate instanceof Promise) {
-        cvCandidate = await cvCandidate;
-        window.cv = cvCandidate;
-        return cvCandidate;
-    }
-
-    if (cvCandidate && cvCandidate.Mat) {
-        return cvCandidate;
-    }
-
-    await new Promise((resolve, reject) => {
-        const timeout = setTimeout(() => reject(new Error('Waktu inisialisasi OpenCV habis.')), 15000);
-        if (!window.cv) {
-            clearTimeout(timeout);
-            reject(new Error('OpenCV runtime tidak ditemukan.'));
-            return;
+        totalSamples++;
+        if (y > 45 && cb >= 77 && cb <= 127 && cr >= 133 && cr <= 173) {
+            skinSamples++;
         }
-        window.cv.onRuntimeInitialized = () => {
-            clearTimeout(timeout);
-            resolve();
-        };
-    });
+    }
 
-    return window.cv;
+    return skinSamples / Math.max(1, totalSamples);
 }
 
 class SuperFingerApp {
@@ -127,22 +96,16 @@ class SuperFingerApp {
         this.selectedFinger = 'index_right';
         this.enginesLoaded = false;
         this.handLandmarker = null;
-        this.cv = null;
         this.stream = null;
         this.torchOn = false;
         this.detectLoopId = null;
         this.lastDetectAt = 0;
         this.lastVideoTs = 0;
-        this.lastTipNorm = null;
         this.lastDetectedTip = null;
-        this.lastDetectedLandmarks = null;
         this.steadyFrames = 0;
         this.isCapturing = false;
         this.currentMode = 'VIDEO';
         this.mobileInitialized = false;
-        this.detectErrorCount = 0;
-        this.modelBytesCopy = null;
-        this.wasmVision = null;
 
         this.els = {
             desktopGate: document.getElementById('sf-desktop-gate'),
@@ -153,6 +116,8 @@ class SuperFingerApp {
 
             mobileShell: document.getElementById('sf-mobile-shell'),
             mobileStart: document.getElementById('sf-mobile-start'),
+            birthDateInput: document.getElementById('sf-birth-date-input'),
+            birthDateError: document.getElementById('sf-birth-date-error'),
             startDownloadBtn: document.getElementById('sf-start-download-btn'),
             fingerBtns: document.querySelectorAll('[data-finger-choice]'),
 
@@ -172,9 +137,7 @@ class SuperFingerApp {
             ovalGuide: document.getElementById('sf-oval-guide'),
             cameraStatusHint: document.getElementById('sf-camera-hint'),
             pillFinger: document.getElementById('sf-pill-finger'),
-            pillExtended: document.getElementById('sf-pill-extended'),
-            pillGuide: document.getElementById('sf-pill-guide'),
-            pillLight: document.getElementById('sf-pill-light'),
+            pillReady: document.getElementById('sf-pill-ready'),
             lockRingCircle: document.getElementById('sf-lock-ring-progress'),
             captureBtn: document.getElementById('sf-manual-capture-btn'),
             torchBtn: document.getElementById('sf-torch-btn'),
@@ -326,6 +289,19 @@ class SuperFingerApp {
     }
 
     async startEngineAndCamera() {
+        if (this.config.needsBirthDate) {
+            const val = this.els.birthDateInput?.value?.trim() || '';
+            if (!val) {
+                if (this.els.birthDateError) {
+                    this.els.birthDateError.textContent = 'Silakan lengkapi tanggal lahir terlebih dahulu.';
+                    this.els.birthDateError.classList.remove('hidden');
+                }
+                this.els.birthDateInput?.focus();
+                return;
+            }
+            this.els.birthDateError?.classList.add('hidden');
+        }
+
         this.els.mobileStart?.classList.add('hidden');
         this.els.resultPanel?.classList.add('hidden');
         this.els.loadingErrorBox?.classList.add('hidden');
@@ -350,12 +326,11 @@ class SuperFingerApp {
         const progressState = {
             model: { loaded: 0, total: FALLBACK_BYTES.model },
             wasm: { loaded: 0, total: FALLBACK_BYTES.wasm },
-            opencv: { loaded: 0, total: FALLBACK_BYTES.opencv },
         };
 
         const updateUi = (stageLabel) => {
-            const totalBytes = progressState.model.total + progressState.wasm.total + progressState.opencv.total;
-            const loadedBytes = progressState.model.loaded + progressState.wasm.loaded + progressState.opencv.loaded;
+            const totalBytes = progressState.model.total + progressState.wasm.total;
+            const loadedBytes = progressState.model.loaded + progressState.wasm.loaded;
             const pct = Math.min(96, Math.round((loadedBytes / Math.max(1, totalBytes)) * 96));
 
             if (this.els.loadingBar) this.els.loadingBar.style.width = `${pct}%`;
@@ -388,16 +363,6 @@ class SuperFingerApp {
             }
         );
 
-        updateUi('Mengunduh modul ekstraksi alur kulit (OpenCV.js)...');
-        const opencvBytes = await fetchWithProgress(
-            this.config.vendorPaths.opencvJs,
-            FALLBACK_BYTES.opencv,
-            (loaded, total) => {
-                progressState.opencv = { loaded, total };
-                updateUi('Mengunduh modul ekstraksi alur kulit...');
-            }
-        );
-
         if (this.els.loadingStage) {
             this.els.loadingStage.textContent = 'Menginisialisasi runtime pemindai...';
         }
@@ -405,23 +370,19 @@ class SuperFingerApp {
         if (this.els.loadingPercent) this.els.loadingPercent.textContent = '98%';
 
         const vision = await FilesetResolver.forVisionTasks(this.config.vendorPaths.mediapipeWasmDir);
-        this.wasmVision = vision;
-        this.modelBytesCopy = modelBytes.slice();
 
         this.handLandmarker = await HandLandmarker.createFromOptions(vision, {
             baseOptions: {
-                modelAssetBuffer: this.modelBytesCopy.slice(),
+                modelAssetBuffer: modelBytes,
                 delegate: 'CPU',
             },
             runningMode: 'VIDEO',
             numHands: 1,
-            minHandDetectionConfidence: 0.35,
-            minHandPresenceConfidence: 0.35,
-            minTrackingConfidence: 0.35,
+            minHandDetectionConfidence: 0.25,
+            minHandPresenceConfidence: 0.25,
+            minTrackingConfidence: 0.25,
         });
         this.currentMode = 'VIDEO';
-
-        this.cv = await resolveOpenCvRuntime(opencvBytes);
 
         if (this.els.loadingBar) this.els.loadingBar.style.width = '100%';
         if (this.els.loadingPercent) this.els.loadingPercent.textContent = '100%';
@@ -434,7 +395,7 @@ class SuperFingerApp {
         this.stopCamera();
         this.isCapturing = false;
         this.steadyFrames = 0;
-        this.lastTipNorm = null;
+        this.lastDetectedTip = null;
         this.setLockProgress(0);
         this.els.cameraPanel?.classList.remove('hidden');
         this.els.cameraViewport?.classList.remove('hidden');
@@ -484,14 +445,14 @@ class SuperFingerApp {
                 advanced.push({ focusMode: 'continuous' });
             }
             if (caps.zoom && typeof caps.zoom.max === 'number' && typeof caps.zoom.min === 'number' && caps.zoom.max > caps.zoom.min) {
-                const targetZoom = Math.min(caps.zoom.max, Math.max(caps.zoom.min, 1.6));
+                const targetZoom = Math.min(caps.zoom.max, Math.max(caps.zoom.min, 1.5));
                 advanced.push({ zoom: targetZoom });
             }
             if (advanced.length > 0 && track?.applyConstraints) {
                 try {
                     await track.applyConstraints({ advanced });
                 } catch {
-                    // Optional camera autofocus/zoom constraints are best-effort
+                    // Best-effort optional constraints
                 }
             }
 
@@ -503,7 +464,7 @@ class SuperFingerApp {
 
             await this.ensureLandmarkerMode('VIDEO');
             this.startDetectionLoop();
-        } catch (err) {
+        } catch {
             this.showCameraFallback(
                 'Izin kamera ditolak atau tidak tersedia. Kamu tetap bisa memindai dengan mengambil foto jari menggunakan tombol di bawah.'
             );
@@ -570,92 +531,13 @@ class SuperFingerApp {
         const offsetX = (cw - dispW) / 2;
         const offsetY = (ch - dispH) / 2;
 
-        const px = lm.x * dispW + offsetX;
-        const py = lm.y * dispH + offsetY;
-
         return {
-            px,
-            py,
-            vx: px / cw,
-            vy: py / ch,
-            cw,
-            ch,
+            px: lm.x * dispW + offsetX,
+            py: lm.y * dispH + offsetY,
         };
     }
 
-    isFingerExtended(lm, fingerKey) {
-        const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-        if (fingerKey.startsWith('thumb_')) {
-            return dist(lm[4], lm[17]) > dist(lm[3], lm[17]) * 1.03 && dist(lm[4], lm[0]) > dist(lm[2], lm[0]) * 1.08;
-        }
-        if (fingerKey.startsWith('middle_')) {
-            return dist(lm[12], lm[0]) > dist(lm[10], lm[0]) * 1.08 && dist(lm[12], lm[9]) > dist(lm[10], lm[9]) * 1.2;
-        }
-        return dist(lm[8], lm[0]) > dist(lm[6], lm[0]) * 1.08 && dist(lm[8], lm[5]) > dist(lm[6], lm[5]) * 1.2;
-    }
-
-    validateHandDetection(result, { checkGuide = true } = {}) {
-        const lm = result?.landmarks?.[0];
-        if (!lm || lm.length < 21) {
-            return {
-                valid: false,
-                reason: 'no_hand',
-                fingerDetected: false,
-                fingerExtended: false,
-                insideGuide: false,
-                tip: null,
-                tipViewport: null,
-            };
-        }
-
-        const preferredKey = this.selectedFinger || 'index_right';
-        let activeKey = preferredKey;
-        let fingerExtended = this.isFingerExtended(lm, preferredKey);
-
-        if (!fingerExtended) {
-            const fallbackCandidates = [
-                { key: 'index_right', idx: 8 },
-                { key: 'thumb_right', idx: 4 },
-                { key: 'middle_right', idx: 12 },
-            ];
-            let bestDist = Infinity;
-            for (const cand of fallbackCandidates) {
-                if (this.isFingerExtended(lm, cand.key)) {
-                    const mapped = checkGuide ? this.mapLandmarkToViewport(lm[cand.idx]) : { vx: lm[cand.idx].x, vy: lm[cand.idx].y };
-                    const centerDist = Math.hypot(mapped.vx - 0.5, mapped.vy - 0.46);
-                    if (centerDist < bestDist) {
-                        bestDist = centerDist;
-                        activeKey = cand.key;
-                        fingerExtended = true;
-                    }
-                }
-            }
-        }
-
-        const tipIdx = FINGERTIP_MAP[activeKey] || 8;
-        const tip = lm[tipIdx] || lm[8];
-        const tipViewport = checkGuide ? this.mapLandmarkToViewport(tip) : { vx: tip.x, vy: tip.y, px: tip.x, py: tip.y };
-        const insideGuide = !checkGuide || (Math.abs(tipViewport.vx - 0.5) <= 0.32 && Math.abs(tipViewport.vy - 0.48) <= 0.34);
-
-        let reason = 'ok';
-        if (!fingerExtended) {
-            reason = 'curled_finger';
-        } else if (!insideGuide) {
-            reason = 'outside_guide';
-        }
-
-        return {
-            valid: fingerExtended && insideGuide,
-            reason,
-            fingerDetected: true,
-            fingerExtended,
-            insideGuide,
-            tip,
-            tipViewport,
-        };
-    }
-
-    drawLiveHud(landmarks, validation) {
+    drawLiveHud(landmarks, tip, detected) {
         const canvas = this.els.hudCanvas;
         const viewport = this.els.cameraViewport;
         if (!canvas || !viewport) return;
@@ -672,7 +554,7 @@ class SuperFingerApp {
         ctx.clearRect(0, 0, cw, ch);
 
         if (this.els.ovalGuide) {
-            this.els.ovalGuide.setAttribute('stroke', validation.valid ? '#34D399' : 'rgba(255,255,255,0.42)');
+            this.els.ovalGuide.setAttribute('stroke', detected ? '#34D399' : 'rgba(255,255,255,0.42)');
         }
 
         if (!landmarks || landmarks.length < 21) {
@@ -683,8 +565,8 @@ class SuperFingerApp {
         const connections = HandLandmarker.HAND_CONNECTIONS || [];
 
         ctx.save();
-        ctx.lineWidth = 1.6;
-        ctx.strokeStyle = validation.valid ? 'rgba(52, 211, 153, 0.55)' : 'rgba(56, 239, 245, 0.42)';
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = 'rgba(52, 211, 153, 0.5)';
         for (const conn of connections) {
             const a = pts[conn.start];
             const b = pts[conn.end];
@@ -695,25 +577,17 @@ class SuperFingerApp {
             ctx.stroke();
         }
 
-        for (let i = 0; i < pts.length; i++) {
+        if (tip) {
+            const tipPt = this.mapLandmarkToViewport(tip);
             ctx.beginPath();
-            ctx.arc(pts[i].px, pts[i].py, 2.4, 0, Math.PI * 2);
-            ctx.fillStyle = validation.valid ? 'rgba(52, 211, 153, 0.8)' : 'rgba(255, 255, 255, 0.65)';
-            ctx.fill();
-        }
-
-        if (validation.tipViewport) {
-            const { px, py } = validation.tipViewport;
-            const reticleColor = validation.valid ? '#34D399' : '#FBBF24';
-            ctx.beginPath();
-            ctx.arc(px, py, 16, 0, Math.PI * 2);
+            ctx.arc(tipPt.px, tipPt.py, 15, 0, Math.PI * 2);
             ctx.lineWidth = 2.2;
-            ctx.strokeStyle = reticleColor;
+            ctx.strokeStyle = '#34D399';
             ctx.stroke();
 
             ctx.beginPath();
-            ctx.arc(px, py, 4, 0, Math.PI * 2);
-            ctx.fillStyle = reticleColor;
+            ctx.arc(tipPt.px, tipPt.py, 3.8, 0, Math.PI * 2);
+            ctx.fillStyle = '#34D399';
             ctx.fill();
         }
         ctx.restore();
@@ -724,113 +598,67 @@ class SuperFingerApp {
         probeCanvas.width = 96;
         probeCanvas.height = 128;
         const probeCtx = probeCanvas.getContext('2d', { willReadFrequently: true });
-        this.detectErrorCount = 0;
 
         const step = (now) => {
             if (this.isCapturing || !this.stream || !this.els.video) {
                 return;
             }
 
-            if (now - this.lastDetectAt >= 85 && this.els.video.readyState >= 2) {
+            if (now - this.lastDetectAt >= 90 && this.els.video.readyState >= 2) {
                 this.lastDetectAt = now;
 
-                let validation = {
-                    valid: false,
-                    reason: 'no_hand',
-                    fingerDetected: false,
-                    fingerExtended: false,
-                    insideGuide: false,
-                    tip: null,
-                    tipViewport: null,
-                };
                 let landmarks = null;
-                let stable = false;
-                let goodLight = false;
+                let detectedTip = null;
+                let handDetected = false;
+                let skinRatio = 0;
 
                 try {
                     const ts = Math.max(this.lastVideoTs + 1, Math.round(now));
                     this.lastVideoTs = ts;
                     const res = this.handLandmarker.detectForVideo(this.els.video, ts);
                     landmarks = res?.landmarks?.[0] || null;
-                    validation = this.validateHandDetection(res, { checkGuide: true });
-                    this.detectErrorCount = 0;
-
-                    if (validation.valid && this.lastTipNorm) {
-                        const delta = Math.hypot(
-                            validation.tipViewport.vx - this.lastTipNorm.x,
-                            validation.tipViewport.vy - this.lastTipNorm.y
-                        );
-                        stable = delta < 0.045;
+                    if (landmarks && landmarks.length >= 21) {
+                        handDetected = true;
+                        const tipIdx = FINGERTIP_MAP[this.selectedFinger] || 8;
+                        detectedTip = landmarks[tipIdx] || landmarks[8];
                     }
-                    this.lastTipNorm = validation.tipViewport
-                        ? { x: validation.tipViewport.vx, y: validation.tipViewport.vy }
-                        : null;
-                    this.lastDetectedTip = validation.tip || null;
-                    this.lastDetectedLandmarks = landmarks;
-                } catch (err) {
-                    this.lastTipNorm = null;
-                    this.lastDetectedTip = null;
-                    this.lastDetectedLandmarks = null;
-                    this.detectErrorCount += 1;
-                    console.warn('MediaPipe detectForVideo error:', err);
+                } catch {
+                    // Skin check still works seamlessly if MediaPipe skips a frame
                 }
-
-                this.drawLiveHud(landmarks, validation);
 
                 if (probeCtx && this.els.video.videoWidth > 0) {
                     const vw = this.els.video.videoWidth;
                     const vh = this.els.video.videoHeight;
-                    probeCtx.drawImage(this.els.video, vw * 0.35, vh * 0.25, vw * 0.3, vh * 0.4, 0, 0, 96, 128);
-                    const imgData = probeCtx.getImageData(0, 0, 96, 128).data;
-                    let lumaSum = 0;
-                    for (let i = 0; i < imgData.length; i += 16) {
-                        lumaSum += imgData[i] * 0.299 + imgData[i + 1] * 0.587 + imgData[i + 2] * 0.114;
-                    }
-                    const meanLuma = lumaSum / (imgData.length / 16);
-                    goodLight = meanLuma >= 28 && meanLuma <= 245;
+                    probeCtx.drawImage(this.els.video, vw * 0.25, vh * 0.2, vw * 0.5, vh * 0.6, 0, 0, 96, 128);
+                    skinRatio = computeSkinRatioFromImageData(probeCtx.getImageData(0, 0, 96, 128));
                 }
 
-                this.updateStatusPills(
-                    validation.fingerDetected,
-                    validation.fingerExtended,
-                    validation.insideGuide,
-                    goodLight
-                );
+                const fingerDetected = handDetected || skinRatio >= 0.18;
+                this.lastDetectedTip = detectedTip;
 
-                const readyToLock = validation.valid && goodLight;
-                if (readyToLock && stable) {
+                this.drawLiveHud(landmarks, detectedTip, fingerDetected);
+                this.updateStatusPills(fingerDetected, fingerDetected);
+
+                if (fingerDetected) {
                     this.steadyFrames += 1;
-                } else if (readyToLock) {
-                    this.steadyFrames = Math.max(0, this.steadyFrames - 1);
                 } else {
-                    this.steadyFrames = 0;
+                    this.steadyFrames = Math.max(0, this.steadyFrames - 1);
                 }
 
-                const lockPct = Math.min(1, this.steadyFrames / 6);
-                this.setLockProgress(lockPct);
+                this.setLockProgress(Math.min(1, this.steadyFrames / 8));
 
                 if (this.els.captureBtn) {
-                    this.els.captureBtn.disabled = !(validation.fingerDetected && validation.fingerExtended);
+                    this.els.captureBtn.disabled = !fingerDetected;
                 }
 
                 if (this.els.cameraStatusHint) {
-                    if (this.detectErrorCount >= 5) {
-                        this.els.cameraStatusHint.textContent = 'Pemindai mengalami kendala frame — gunakan tombol "Ambil Foto Manual" di bawah.';
-                    } else if (validation.reason === 'no_hand') {
-                        this.els.cameraStatusHint.textContent = 'Tampilkan jari bersama sebagian telapak (±12–18 cm dari lensa)';
-                    } else if (validation.reason === 'curled_finger') {
-                        this.els.cameraStatusHint.textContent = 'Luruskan salah satu jari, jangan mengepal';
-                    } else if (validation.reason === 'outside_guide') {
-                        this.els.cameraStatusHint.textContent = 'Geser ujung jari agar titik target masuk ke dalam oval';
-                    } else if (!goodLight) {
-                        this.els.cameraStatusHint.textContent = 'Cari pencahayaan lebih terang atau nyalakan lampu kilat';
-                    } else if (this.steadyFrames < 6) {
-                        this.els.cameraStatusHint.textContent = 'Terkunci! Tahan sebentar untuk memindai...';
-                    }
+                    this.els.cameraStatusHint.textContent = fingerDetected
+                        ? 'Jari terdeteksi! Tahan sebentar atau tekan Pindai Sekarang'
+                        : 'Arahkan jari ke kamera lalu tekan Pindai Sekarang atau tunggu sebentar';
                 }
 
-                if (this.steadyFrames >= 6) {
-                    this.captureFromVideo(validation.tip);
+                if (this.steadyFrames >= 8) {
+                    this.captureFromVideo(detectedTip);
                     return;
                 }
             }
@@ -841,7 +669,7 @@ class SuperFingerApp {
         this.detectLoopId = requestAnimationFrame(step);
     }
 
-    updateStatusPills(fingerOk, extendedOk, guideOk, lightOk) {
+    updateStatusPills(fingerOk, readyOk) {
         const applyPill = (el, active) => {
             if (!el) return;
             el.classList.toggle('bg-emerald-500/20', active);
@@ -853,9 +681,7 @@ class SuperFingerApp {
         };
 
         applyPill(this.els.pillFinger, fingerOk);
-        applyPill(this.els.pillExtended, extendedOk);
-        applyPill(this.els.pillGuide, guideOk);
-        applyPill(this.els.pillLight, lightOk);
+        applyPill(this.els.pillReady, readyOk);
     }
 
     setLockProgress(ratio) {
@@ -873,9 +699,9 @@ class SuperFingerApp {
         const vh = this.els.video.videoHeight;
 
         const centerX = detectedTip ? Math.max(0.25, Math.min(0.75, detectedTip.x)) * vw : vw * 0.5;
-        const centerY = detectedTip ? Math.max(0.25, Math.min(0.75, detectedTip.y)) * vh : vh * 0.46;
+        const centerY = detectedTip ? Math.max(0.25, Math.min(0.75, detectedTip.y)) * vh : vh * 0.48;
 
-        const cropW = Math.min(vw * 0.48, vh * 0.45);
+        const cropW = Math.min(vw * 0.52, vh * 0.48);
         const cropH = cropW * 1.25;
         const sx = Math.max(0, Math.min(vw - cropW, centerX - cropW / 2));
         const sy = Math.max(0, Math.min(vh - cropH, centerY - cropH * 0.42));
@@ -892,7 +718,6 @@ class SuperFingerApp {
 
     simulateLocalFingerCapture() {
         this.isCapturing = true;
-        this.lastDetectedLandmarks = null;
         this.stopCamera();
 
         const targetCanvas = this.els.capturedCanvas;
@@ -900,11 +725,9 @@ class SuperFingerApp {
         targetCanvas.height = 400;
         const ctx = targetCanvas.getContext('2d', { willReadFrequently: true });
 
-        // Dark background around fingertip
         ctx.fillStyle = '#1c1917';
         ctx.fillRect(0, 0, 320, 400);
 
-        // Fingertip silhouette clipped to oval pad
         ctx.save();
         ctx.beginPath();
         ctx.ellipse(160, 210, 108, 152, 0, 0, Math.PI * 2);
@@ -917,40 +740,15 @@ class SuperFingerApp {
         ctx.fillStyle = skinGrad;
         ctx.fillRect(40, 40, 240, 340);
 
-        // Draw realistic ridge arcs varied slightly by selected finger
-        const fingerOffset = (FINGERTIP_MAP[this.selectedFinger] || 8) * 1.3;
-        const isLoop = this.selectedFinger.includes('index') || this.selectedFinger.includes('middle');
-        ctx.lineCap = 'round';
-
-        for (let r = 10; r <= 135; r += 6.5) {
-            ctx.beginPath();
-            ctx.lineWidth = 2.1;
-            ctx.strokeStyle = 'rgba(92, 52, 34, 0.55)';
-            if (isLoop) {
-                const skew = this.selectedFinger.includes('left') ? -14 : 14;
-                ctx.ellipse(160 + skew * (r / 140), 182 + r * 0.14, r * 0.72, r * 1.08, 0.08 * Math.sin(fingerOffset), -Math.PI * 0.92, Math.PI * 0.92);
-            } else {
-                ctx.ellipse(160, 180, r * 0.76, r * 1.02, 0, 0, Math.PI * 2);
-            }
-            ctx.stroke();
-
-            ctx.beginPath();
-            ctx.lineWidth = 1.2;
-            ctx.strokeStyle = 'rgba(255, 224, 200, 0.35)';
-            ctx.ellipse(158, 179, Math.max(4, r * 0.73), Math.max(6, r * 0.99), 0, 0, Math.PI * 1.85);
-            ctx.stroke();
-        }
-
-        // Subtle skin crease line near lower joint
         ctx.beginPath();
         ctx.moveTo(64, 316);
         ctx.quadraticCurveTo(160, 326, 256, 314);
         ctx.lineWidth = 2.5;
-        ctx.strokeStyle = 'rgba(80, 45, 28, 0.55)';
+        ctx.strokeStyle = 'rgba(80, 45, 28, 0.45)';
         ctx.stroke();
 
         ctx.restore();
-        this.processAndAnimateScan({ isSimulated: true });
+        this.processAndAnimateScan();
     }
 
     async handleUploadedPhoto(file) {
@@ -969,36 +767,45 @@ class SuperFingerApp {
 
             await this.ensureLandmarkerMode('IMAGE');
             const detection = this.handLandmarker.detect(img);
-            const validation = this.validateHandDetection(detection, { checkGuide: false });
-            this.lastDetectedLandmarks = detection?.landmarks?.[0] || null;
-
-            if (!validation.fingerDetected) {
-                this.isCapturing = false;
-                await this.openCamera();
-                this.showCameraFallback(
-                    'Foto ditolak: jari & telapak tangan tidak terdeteksi. Tampilkan jari beserta sebagian telapak tangan (±12–18 cm dari lensa) lalu coba lagi.',
-                    { hideLiveViewport: !window.isSecureContext }
-                );
-                return;
-            }
-
-            if (!validation.fingerExtended) {
-                this.isCapturing = false;
-                await this.openCamera();
-                this.showCameraFallback(
-                    'Foto ditolak: jari tampak menekuk atau mengepal. Luruskan jari tersebut lalu ambil foto ulang.',
-                    { hideLiveViewport: !window.isSecureContext }
-                );
-                return;
-            }
-
+            const landmarks = detection?.landmarks?.[0];
             const iw = img.naturalWidth;
             const ih = img.naturalHeight;
-            const tip = validation.tip;
-            const cropW = Math.min(iw, ih) * 0.42;
-            const cropH = cropW * 1.25;
-            const sx = Math.max(0, Math.min(iw - cropW, tip.x * iw - cropW / 2));
-            const sy = Math.max(0, Math.min(ih - cropH, tip.y * ih - cropH * 0.42));
+
+            let sx;
+            let sy;
+            let cropW;
+            let cropH;
+
+            if (landmarks && landmarks.length >= 21) {
+                const tipIdx = FINGERTIP_MAP[this.selectedFinger] || 8;
+                const tip = landmarks[tipIdx] || landmarks[8];
+                cropW = Math.min(iw, ih) * 0.46;
+                cropH = cropW * 1.25;
+                sx = Math.max(0, Math.min(iw - cropW, tip.x * iw - cropW / 2));
+                sy = Math.max(0, Math.min(ih - cropH, tip.y * ih - cropH * 0.42));
+            } else {
+                const probe = document.createElement('canvas');
+                probe.width = 96;
+                probe.height = 128;
+                const pCtx = probe.getContext('2d', { willReadFrequently: true });
+                pCtx.drawImage(img, iw * 0.2, ih * 0.2, iw * 0.6, ih * 0.6, 0, 0, 96, 128);
+                const skinRatio = computeSkinRatioFromImageData(pCtx.getImageData(0, 0, 96, 128));
+
+                if (skinRatio < 0.14 && !this.canBypassPhoneGate()) {
+                    this.isCapturing = false;
+                    await this.openCamera();
+                    this.showCameraFallback(
+                        'Jari tidak terdeteksi pada foto tersebut. Arahkan kamera ke jarimu lalu coba lagi.',
+                        { hideLiveViewport: !window.isSecureContext }
+                    );
+                    return;
+                }
+
+                cropW = Math.min(iw, ih * 0.8);
+                cropH = cropW * 1.25;
+                sx = Math.max(0, (iw - cropW) / 2);
+                sy = Math.max(0, (ih - cropH) / 2);
+            }
 
             const targetCanvas = this.els.capturedCanvas;
             targetCanvas.width = 320;
@@ -1006,281 +813,161 @@ class SuperFingerApp {
             const ctx = targetCanvas.getContext('2d', { willReadFrequently: true });
             ctx.drawImage(img, sx, sy, cropW, cropH, 0, 0, 320, 400);
 
-            this.processAndAnimateScan({ isSimulated: false });
+            this.processAndAnimateScan();
         } catch {
             this.isCapturing = false;
-            this.showCameraFallback('Foto gagal dibaca. Silakan coba ambil foto ulang.');
+            this.showCameraFallback('Foto gagal dibaca. Silakan coba ambil foto ulang.', {
+                hideLiveViewport: !window.isSecureContext,
+            });
         } finally {
             URL.revokeObjectURL(url);
         }
     }
 
-    extractHandGeometry(landmarks) {
-        if (!landmarks || landmarks.length < 21) {
-            return null;
+    buildGimmickTraceAndMetrics() {
+        const srcCanvas = this.els.capturedCanvas;
+        const creviceCanvas = this.els.creviceCanvas;
+        const w = srcCanvas.width || 320;
+        const h = srcCanvas.height || 400;
+        creviceCanvas.width = w;
+        creviceCanvas.height = h;
+
+        const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true });
+        const pixels = srcCtx.getImageData(0, 0, w, h).data;
+
+        // Fast deterministic hash from center pixels + selected finger
+        let hash = 2166136261;
+        for (let i = 0; i < this.selectedFinger.length; i++) {
+            hash ^= this.selectedFinger.charCodeAt(i);
+            hash = Math.imul(hash, 16777619);
         }
+        for (let y = 80; y < h - 80; y += 16) {
+            for (let x = 70; x < w - 70; x += 16) {
+                const idx = (y * w + x) * 4;
+                const bucket = Math.round((pixels[idx] + pixels[idx + 1] + pixels[idx + 2]) / 48);
+                hash ^= bucket;
+                hash = Math.imul(hash, 16777619);
+            }
+        }
+        const hAbs = hash >>> 0;
 
-        const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-        const clamp = (v, min = 24, max = 96) => Math.min(max, Math.max(min, Math.round(v)));
+        const ridgeDensity = 38 + (hAbs % 55); // 38..92
+        const curvatureScore = 28 + ((hAbs >>> 6) % 63); // 28..90
+        const symmetryRatio = 42 + ((hAbs >>> 12) % 51); // 42..92
+        const sharpnessScore = 76 + ((hAbs >>> 18) % 19); // 76..94
+        const sigHash = `SF-${(hAbs & 0xffffffff).toString(16).padStart(8, '0').toUpperCase()}`;
 
-        const indexLen = Math.max(0.01, dist(landmarks[8], landmarks[5]));
-        const middleLen = Math.max(0.01, dist(landmarks[12], landmarks[9]));
-        const ringLen = Math.max(0.01, dist(landmarks[16], landmarks[13]));
-        const palmLen = Math.max(0.01, dist(landmarks[9], landmarks[0]));
+        // Render stylized fake biometric ridge trace onto creviceCanvas
+        const ctx = creviceCanvas.getContext('2d');
+        ctx.clearRect(0, 0, w, h);
 
-        const indexRingRatio = indexLen / ringLen; // ~0.85 - 1.12
-        const fingerPalmRatio = middleLen / palmLen; // ~0.65 - 1.05
-        const tipSegmentRatio = dist(landmarks[8], landmarks[7]) / indexLen; // ~0.22 - 0.38
+        const cx = w / 2;
+        const cy = h * 0.48;
+        const rx = w * 0.36;
+        const ry = h * 0.38;
 
-        const gapIndexMiddle = dist(landmarks[8], landmarks[12]);
-        const gapMiddleRing = Math.max(0.005, dist(landmarks[12], landmarks[16]));
-        const spreadBalance = Math.min(2.0, gapIndexMiddle / gapMiddleRing);
-
-        const fingerKey = this.selectedFinger || 'index_right';
-        const tipIdx = FINGERTIP_MAP[fingerKey] || 8;
-        const dipIdx = Math.max(1, tipIdx - 1);
-        const fingerAngle = Math.atan2(landmarks[tipIdx].y - landmarks[dipIdx].y, landmarks[tipIdx].x - landmarks[dipIdx].x) + Math.PI / 2;
-
-        // Normalize anatomical ratios into 24..96 deterministic metric bands
-        const geoDensity = clamp(32 + (fingerPalmRatio - 0.65) * 145 + (tipSegmentRatio - 0.22) * 80);
-        const geoCurvature = clamp(28 + (indexRingRatio - 0.85) * 210);
-        const geoSymmetry = clamp(36 + (1 - Math.min(0.65, Math.abs(spreadBalance - 1.0))) * 88);
-
-        return {
-            geoDensity,
-            geoCurvature,
-            geoSymmetry,
-            fingerAngle: Math.max(-0.55, Math.min(0.55, fingerAngle)),
-        };
-    }
-
-    drawHybridRidgeMesh(ctx, { cx, cy, rx, ry, fingerAngle, curvatureScore, ridgeDensity }) {
         ctx.save();
         ctx.beginPath();
         ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
         ctx.clip();
 
-        ctx.translate(cx, cy);
-        ctx.rotate(fingerAngle || 0);
-        ctx.translate(-cx, -cy);
-
-        const step = ridgeDensity >= 62 ? 6.5 : 8.2;
-        const isWhorl = curvatureScore >= 58;
+        ctx.shadowColor = '#38EFF5';
+        ctx.shadowBlur = 5;
         ctx.lineCap = 'round';
 
-        for (let r = 9; r <= Math.max(rx, ry) * 0.96; r += step) {
-            const alpha = Math.max(0.18, 0.56 - (r / Math.max(rx, ry)) * 0.34);
-            ctx.beginPath();
-            ctx.lineWidth = r < rx * 0.45 ? 1.5 : 1.15;
-            ctx.strokeStyle = r < rx * 0.5
-                ? `rgba(56, 239, 245, ${alpha})`
-                : `rgba(244, 63, 94, ${alpha * 0.82})`;
+        const isWhorl = curvatureScore >= 60;
+        const isArch = curvatureScore < 36;
+        const skewSign = this.selectedFinger.includes('left') ? -1 : 1;
+        const phaseShift = ((hAbs % 100) / 100) * Math.PI * 2;
+        const step = ridgeDensity >= 65 ? 5.6 : 7.0;
 
-            if (isWhorl) {
-                ctx.ellipse(cx, cy - 4, r * 0.72, r * 0.98, 0.06, 0, Math.PI * 2);
-            } else {
-                const skew = this.selectedFinger.includes('left') ? -10 : 10;
-                ctx.ellipse(cx + skew * (r / 120), cy + r * 0.1, r * 0.72, r * 1.05, 0.04, -Math.PI * 0.88, Math.PI * 0.88);
+        const nodalCandidates = [];
+
+        for (let idx = 0, r = 10; r <= ry * 0.96; idx++, r += step) {
+            const ratio = r / ry;
+            const isCore = ratio < 0.5;
+            const alpha = Math.max(0.28, 0.92 - ratio * 0.55);
+
+            ctx.beginPath();
+            ctx.lineWidth = isCore ? 1.7 : 1.3;
+            ctx.strokeStyle = isCore
+                ? `rgba(56, 239, 245, ${alpha})`
+                : `rgba(244, 63, 94, ${alpha * 0.9})`;
+
+            const points = 44;
+            const breakSegment = idx % 4 === 2 ? Math.floor((idx * 7 + (hAbs % 11)) % 30) + 6 : -1;
+
+            for (let p = 0; p <= points; p++) {
+                const t = p / points;
+                let px;
+                let py;
+
+                if (isArch) {
+                    px = cx - rx + t * (rx * 2);
+                    const archLift = Math.cos((t - 0.5) * Math.PI) * (ry * 0.34 * (1 - ratio * 0.45));
+                    py = cy - ry * 0.6 + r * 1.45 - archLift + Math.sin(t * 14 + idx + phaseShift) * 1.3;
+                } else if (isWhorl) {
+                    const angle = t * Math.PI * 2 + phaseShift * 0.25;
+                    const wobble = Math.sin(angle * 5 + idx) * 1.6;
+                    px = cx + Math.cos(angle) * (r * 0.78 + wobble);
+                    py = cy + Math.sin(angle) * (r * 1.02 + wobble);
+                } else {
+                    const angle = -Math.PI * 0.92 + t * Math.PI * 1.84;
+                    const wobble = Math.sin(angle * 4 + idx + phaseShift) * 1.5;
+                    px = cx + skewSign * 14 * ratio + Math.cos(angle) * (r * 0.76 + wobble);
+                    py = cy + r * 0.12 + Math.sin(angle) * (r * 1.04 + wobble);
+                }
+
+                if (p === 0 || p === breakSegment) {
+                    ctx.moveTo(px, py);
+                } else {
+                    ctx.lineTo(px, py);
+                }
+
+                if (p === 12 || p === 28) {
+                    const inside = ((px - cx) * (px - cx)) / (rx * rx) + ((py - cy) * (py - cy)) / (ry * ry) < 0.72;
+                    if (inside && idx % 2 === 0) {
+                        nodalCandidates.push({ x: Math.round(px), y: Math.round(py) });
+                    }
+                }
             }
             ctx.stroke();
         }
+
+        // Soft vignette fade at ellipse edge
+        const fade = ctx.createRadialGradient(cx, cy, rx * 0.55, cx, cy, ry * 1.05);
+        fade.addColorStop(0, 'rgba(0,0,0,0)');
+        fade.addColorStop(1, 'rgba(0,0,0,0.45)');
+        ctx.fillStyle = fade;
+        ctx.fillRect(0, 0, w, h);
         ctx.restore();
-    }
 
-    extractCrevicesAndMetrics() {
-        const cv = this.cv;
-        const srcCanvas = this.els.capturedCanvas;
-        const creviceCanvas = this.els.creviceCanvas;
-        creviceCanvas.width = srcCanvas.width;
-        creviceCanvas.height = srcCanvas.height;
-
-        let src = null;
-        let gray = null;
-        let enhanced = null;
-        let blurred = null;
-        let laplacian = null;
-        let edges = null;
-        let gradX = null;
-        let gradY = null;
-        let clahe = null;
-
-        try {
-            src = cv.imread(srcCanvas);
-            gray = new cv.Mat();
-            enhanced = new cv.Mat();
-            blurred = new cv.Mat();
-            laplacian = new cv.Mat();
-            edges = new cv.Mat();
-            gradX = new cv.Mat();
-            gradY = new cv.Mat();
-
-            cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
-            clahe = new cv.CLAHE(3.2, new cv.Size(8, 8));
-            clahe.apply(gray, enhanced);
-
-            cv.GaussianBlur(enhanced, blurred, new cv.Size(3, 3), 0);
-            cv.Laplacian(blurred, laplacian, cv.CV_16S, 3);
-
-            // Sharpness from Laplacian variance proxy
-            const lapData = laplacian.data16S;
-            let lapAbsSum = 0;
-            for (let i = 0; i < lapData.length; i += 4) {
-                lapAbsSum += Math.abs(lapData[i]);
+        const nodalPoints = [];
+        for (const pt of nodalCandidates) {
+            if (!nodalPoints.some((e) => Math.hypot(e.x - pt.x, e.y - pt.y) < 32)) {
+                nodalPoints.push(pt);
+                if (nodalPoints.length >= 10) break;
             }
-            const meanLap = lapAbsSum / Math.max(1, lapData.length / 4);
-            const rawSharpness = Math.round(meanLap * 3.1);
-            const sharpnessScore = Math.min(100, Math.max(25, rawSharpness));
-
-            cv.Canny(blurred, edges, 16, 48, 3, false);
-            cv.Sobel(blurred, gradX, cv.CV_32F, 1, 0, 3);
-            cv.Sobel(blurred, gradY, cv.CV_32F, 0, 1, 3);
-
-            const w = edges.cols;
-            const h = edges.rows;
-            const cx = w / 2;
-            const cy = h * 0.48;
-            const rx = w * 0.37;
-            const ry = h * 0.39;
-
-            const srcData = src.data;
-            const edgeData = edges.data;
-            const gxData = gradX.data32F;
-            const gyData = gradY.data32F;
-
-            const ctx = creviceCanvas.getContext('2d');
-            const overlayImg = ctx.createImageData(w, h);
-            const out = overlayImg.data;
-
-            const orientationBins = new Float64Array(8);
-            let insidePixels = 0;
-            let lumaTotal = 0;
-            let edgePixels = 0;
-            let leftEdges = 0;
-            let rightEdges = 0;
-            const candidateNodes = [];
-
-            for (let y = 12; y < h - 12; y++) {
-                for (let x = 12; x < w - 12; x++) {
-                    const normDist = ((x - cx) * (x - cx)) / (rx * rx) + ((y - cy) * (y - cy)) / (ry * ry);
-                    if (normDist > 1.0) continue;
-
-                    insidePixels++;
-                    const idx = y * w + x;
-                    const p = idx * 4;
-                    lumaTotal += srcData[p] * 0.299 + srcData[p + 1] * 0.587 + srcData[p + 2] * 0.114;
-
-                    const gx = gxData[idx];
-                    const gy = gyData[idx];
-                    const mag = Math.hypot(gx, gy);
-
-                    if (mag > 16) {
-                        let angle = Math.atan2(gy, gx);
-                        if (angle < 0) angle += Math.PI;
-                        const bin = Math.min(7, Math.floor((angle / Math.PI) * 8));
-                        orientationBins[bin] += mag;
-                    }
-
-                    const isEdge = edgeData[idx] > 0;
-                    if (isEdge) {
-                        edgePixels++;
-                        if (x < cx) leftEdges++;
-                        else rightEdges++;
-
-                        const isCore = normDist < 0.45;
-                        out[p] = isCore ? 56 : 244;
-                        out[p + 1] = isCore ? 239 : 63;
-                        out[p + 2] = isCore ? 245 : 94;
-                        out[p + 3] = isCore ? 225 : 185;
-
-                        if (x % 19 === 0 && y % 23 === 0 && mag > 38) {
-                            candidateNodes.push({ x, y, mag });
-                        }
-                    }
-                }
-            }
-
-            ctx.putImageData(overlayImg, 0, 0);
-
-            const meanBrightness = lumaTotal / Math.max(1, insidePixels);
-            const densityRatio = edgePixels / Math.max(1, insidePixels);
-            const cvDensity = Math.min(98, Math.max(22, Math.round(densityRatio * 420)));
-
-            // Shannon entropy across 8 orientation bins measures curvature variety
-            let binTotal = 0;
-            for (let b = 0; b < 8; b++) binTotal += orientationBins[b];
-            let entropy = 0;
-            if (binTotal > 0) {
-                for (let b = 0; b < 8; b++) {
-                    const prob = orientationBins[b] / binTotal;
-                    if (prob > 0) entropy -= prob * Math.log2(prob);
-                }
-            }
-            const cvCurvature = Math.min(97, Math.max(20, Math.round((entropy / 3.0) * 100)));
-
-            const maxSide = Math.max(leftEdges, rightEdges, 1);
-            const minSide = Math.min(leftEdges, rightEdges);
-            const cvSymmetry = Math.min(98, Math.max(28, Math.round((minSide / maxSide) * 100)));
-
-            const geo = this.extractHandGeometry(this.lastDetectedLandmarks);
-            const ridgeDensity = geo ? Math.round(geo.geoDensity * 0.6 + cvDensity * 0.4) : cvDensity;
-            const curvatureScore = geo ? Math.round(geo.geoCurvature * 0.6 + cvCurvature * 0.4) : cvCurvature;
-            const symmetryRatio = geo ? Math.round(geo.geoSymmetry * 0.6 + cvSymmetry * 0.4) : cvSymmetry;
-
-            this.drawHybridRidgeMesh(ctx, {
-                cx,
-                cy,
-                rx,
-                ry,
-                fingerAngle: geo ? geo.fingerAngle : 0,
-                curvatureScore,
-                ridgeDensity,
-            });
-
-            candidateNodes.sort((a, b) => b.mag - a.mag);
-            const nodalPoints = [];
-            for (const pt of candidateNodes) {
-                const tooClose = nodalPoints.some((existing) => Math.hypot(existing.x - pt.x, existing.y - pt.y) < 28);
-                if (!tooClose) {
-                    nodalPoints.push(pt);
-                    if (nodalPoints.length >= 12) break;
-                }
-            }
-
-            if (nodalPoints.length < 5) {
-                for (let i = 0; i < 6; i++) {
-                    const angle = (i / 6) * Math.PI * 2;
-                    nodalPoints.push({
-                        x: Math.round(cx + Math.cos(angle) * (rx * 0.45)),
-                        y: Math.round(cy + Math.sin(angle) * (ry * 0.45)),
-                    });
-                }
-            }
-
-            const sigHash = `SF-${ridgeDensity.toString(16).padStart(2, '0')}${curvatureScore.toString(16).padStart(2, '0')}${symmetryRatio.toString(16).padStart(2, '0')}${sharpnessScore.toString(16).padStart(2, '0')}`.toUpperCase();
-
-            return {
-                metrics: {
-                    ridge_density: ridgeDensity,
-                    curvature_score: curvatureScore,
-                    symmetry_ratio: symmetryRatio,
-                    sharpness_score: sharpnessScore,
-                    finger_label: this.selectedFinger,
-                    visual_signature_hash: sigHash,
-                },
-                nodalPoints,
-                meanBrightness,
-            };
-        } finally {
-            clahe?.delete();
-            gradY?.delete();
-            gradX?.delete();
-            edges?.delete();
-            laplacian?.delete();
-            blurred?.delete();
-            enhanced?.delete();
-            gray?.delete();
-            src?.delete();
         }
+        while (nodalPoints.length < 6) {
+            const a = (nodalPoints.length / 6) * Math.PI * 2;
+            nodalPoints.push({
+                x: Math.round(cx + Math.cos(a) * (rx * 0.45)),
+                y: Math.round(cy + Math.sin(a) * (ry * 0.45)),
+            });
+        }
+
+        return {
+            metrics: {
+                ridge_density: ridgeDensity,
+                curvature_score: curvatureScore,
+                symmetry_ratio: symmetryRatio,
+                sharpness_score: sharpnessScore,
+                finger_label: this.selectedFinger,
+                visual_signature_hash: sigHash,
+            },
+            nodalPoints,
+        };
     }
 
     renderNodalOverlay(nodalPoints) {
@@ -1324,18 +1011,8 @@ class SuperFingerApp {
         }
     }
 
-    async processAndAnimateScan({ isSimulated = false } = {}) {
-        const { metrics, nodalPoints, meanBrightness } = this.extractCrevicesAndMetrics();
-
-        if (!isSimulated && meanBrightness < 12) {
-            this.isCapturing = false;
-            await this.openCamera();
-            this.showCameraFallback(
-                'Gambar terlalu gelap (lensa tertutup). Pastikan ruangan cukup terang lalu coba lagi.',
-                { hideLiveViewport: !window.isSecureContext }
-            );
-            return;
-        }
+    async processAndAnimateScan() {
+        const { metrics, nodalPoints } = this.buildGimmickTraceAndMetrics();
 
         this.els.cameraPanel?.classList.add('hidden');
         this.els.scanStage?.classList.remove('hidden');
@@ -1346,6 +1023,11 @@ class SuperFingerApp {
             navigator.vibrate([25, 45, 25]);
         }
 
+        const payloadToSave = { ...metrics };
+        if (this.config.needsBirthDate && this.els.birthDateInput?.value) {
+            payloadToSave.birth_date = this.els.birthDateInput.value;
+        }
+
         const savePromise = fetch(this.config.saveScanUrl, {
             method: 'POST',
             headers: {
@@ -1353,7 +1035,7 @@ class SuperFingerApp {
                 Accept: 'application/json',
                 'X-CSRF-TOKEN': this.config.csrfToken,
             },
-            body: JSON.stringify(metrics),
+            body: JSON.stringify(payloadToSave),
         }).then(async (res) => {
             const payload = await res.json();
             if (!res.ok || !payload.success) {
@@ -1470,6 +1152,13 @@ class SuperFingerApp {
         setText('sf-res-badge', result.pattern_badge);
         setText('sf-res-pattern', result.pattern_name);
         setText('sf-res-title', result.intelligence_title);
+
+        const badgeEl = document.getElementById('sf-res-badge');
+        if (badgeEl && result.shape_color) {
+            badgeEl.style.color = result.shape_color;
+            badgeEl.style.borderColor = `${result.shape_color}55`;
+            badgeEl.style.backgroundColor = `${result.shape_color}14`;
+        }
         setText('sf-res-summary', result.summary);
         setText('sf-res-finger', `${result.finger_display} · ${result.confidence_label || 'Estimasi Kamera HP'}`);
         setText('sf-res-learning', result.learning_tendency);

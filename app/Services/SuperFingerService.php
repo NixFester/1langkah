@@ -2,8 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\SiapAssessment;
+use App\Models\SiapAttempt;
+use App\Models\SiapCategory;
 use App\Models\SiapOrder;
 use App\Models\User;
+use Carbon\Carbon;
 
 class SuperFingerService
 {
@@ -14,6 +18,21 @@ class SuperFingerService
         'thumb_left' => 'Ibu Jari Kiri',
         'index_left' => 'Telunjuk Kiri',
         'middle_left' => 'Jari Tengah Kiri',
+    ];
+
+    /**
+     * Digital-root (1-9) to Psycho Geometric shape mapping.
+     */
+    private const DIGIT_TO_SHAPE = [
+        1 => 'triangle',
+        2 => 'circle',
+        3 => 'square',
+        4 => 'square',
+        5 => 'circle',
+        6 => 'squiggle',
+        7 => 'squiggle',
+        8 => 'triangle',
+        9 => 'rectangle',
     ];
 
     /**
@@ -44,13 +63,75 @@ class SuperFingerService
     }
 
     /**
-     * Deterministically classify visual fingertip metrics into a Potensi Dasar Kecerdasan profile
-     * and persist the non-biometric result onto the paid SiapOrder.
+     * Resolve an existing birth date (Y-m-d) for the current order/actor without prompting again.
+     */
+    public function resolveActorBirthDate(SiapOrder $order, ?User $user): ?string
+    {
+        $candidates = [
+            $order->user?->birth_date,
+            $user?->birth_date,
+            $order->attempt?->birth_date,
+            session('siap_sf_birth_date'),
+        ];
+
+        foreach ($candidates as $candidate) {
+            if (! empty($candidate)) {
+                try {
+                    return Carbon::parse($candidate)->format('Y-m-d');
+                } catch (\Throwable) {
+                    continue;
+                }
+            }
+        }
+
+        if ($order->guest_token) {
+            $guestAttemptDate = SiapAttempt::query()
+                ->where('guest_token', $order->guest_token)
+                ->whereNotNull('birth_date')
+                ->latest('id')
+                ->value('birth_date');
+
+            if (! empty($guestAttemptDate)) {
+                try {
+                    return Carbon::parse($guestAttemptDate)->format('Y-m-d');
+                } catch (\Throwable) {
+                    return null;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Compute the base-10 digital root (1..9) from DDMMYYYY digits of the birth date.
+     */
+    public function computeBirthDateDigit(string $birthDate): int
+    {
+        $digits = Carbon::parse($birthDate)->format('dmY');
+        $sum = array_sum(array_map('intval', str_split($digits)));
+
+        return $sum > 0 ? (($sum - 1) % 9) + 1 : 9;
+    }
+
+    /**
+     * Map a birth date to one of the 5 Psycho Geometric shape slugs.
+     */
+    public function resolveShapeFromBirthDate(string $birthDate): string
+    {
+        $digit = $this->computeBirthDateDigit($birthDate);
+
+        return self::DIGIT_TO_SHAPE[$digit] ?? 'square';
+    }
+
+    /**
+     * Deterministically map birth date to one of the 5 Psycho Geometric profiles,
+     * attach visual gimmick scan metrics, and persist onto the paid SiapOrder.
      *
      * @param  array<string, mixed>  $metrics
      * @return array<string, mixed>
      */
-    public function analyzeAndPersist(SiapOrder $order, array $metrics): array
+    public function analyzeAndPersist(SiapOrder $order, array $metrics, string $birthDate): array
     {
         $ridgeDensity = $this->clampScore((float) ($metrics['ridge_density'] ?? 50));
         $curvatureScore = $this->clampScore((float) ($metrics['curvature_score'] ?? 50));
@@ -62,43 +143,30 @@ class SuperFingerService
             $fingerLabel = 'index_right';
         }
 
-        $archetypeSlug = $this->resolveArchetypeSlug(
+        $shapeSlug = $this->resolveShapeFromBirthDate($birthDate);
+        $profile = $this->resolveShapeProfile($shapeSlug);
+
+        $dominantPotentials = $this->buildShapeStrengthBars(
+            $shapeSlug,
+            $profile['color'],
             $ridgeDensity,
             $curvatureScore,
             $symmetryRatio
         );
 
-        $archetypes = $this->archetypeCatalog();
-        $profile = $archetypes[$archetypeSlug];
-
-        // Scale the 3 dominant potentials deterministically from the captured visual metrics
-        $baseScores = [
-            min(96, max(72, (int) round(68 + ($curvatureScore * 0.16) + ($ridgeDensity * 0.12)))),
-            min(93, max(68, (int) round(64 + ($symmetryRatio * 0.15) + ($ridgeDensity * 0.12)))),
-            min(90, max(64, (int) round(60 + ($curvatureScore * 0.12) + ($symmetryRatio * 0.14)))),
-        ];
-
-        $dominantPotentials = [];
-        foreach ($profile['potentials'] as $index => $potential) {
-            $dominantPotentials[] = [
-                'slug' => $potential['slug'],
-                'name' => $potential['name'],
-                'score' => $baseScores[$index] ?? 75,
-                'color' => $potential['color'],
-            ];
-        }
-
         $scannedAt = now();
 
         $result = [
-            'archetype_slug' => $archetypeSlug,
-            'pattern_name' => $profile['pattern_name'],
-            'pattern_badge' => $profile['pattern_badge'],
-            'intelligence_title' => $profile['intelligence_title'],
-            'summary' => $profile['summary'],
+            'archetype_slug' => $shapeSlug,
+            'pattern_name' => $profile['name'],
+            'pattern_badge' => strtoupper($shapeSlug).' · '.$profile['symbol'],
+            'shape_symbol' => $profile['symbol'],
+            'shape_color' => $profile['color'],
+            'intelligence_title' => $profile['label'],
+            'summary' => $profile['description'],
             'finger_label' => $fingerLabel,
             'finger_display' => self::FINGER_LABELS[$fingerLabel],
-            'confidence_label' => $sharpnessScore >= 55 ? 'Estimasi Kamera HP · Kontras Baik' : 'Estimasi Kamera HP · Pencahayaan Cukup',
+            'confidence_label' => 'Indikasi Awal Super Finger',
             'metrics' => [
                 'ridge_density' => $ridgeDensity,
                 'curvature_score' => $curvatureScore,
@@ -110,9 +178,9 @@ class SuperFingerService
                 : null,
             'dominant_potentials' => $dominantPotentials,
             'core_traits' => $profile['core_traits'],
-            'learning_tendency' => $profile['learning_tendency'],
-            'growth_tip' => $profile['growth_tip'],
-            'disclaimer' => 'Hasil ini merupakan estimasi awal berbasis pemindaian visual kamera smartphone terhadap kontur dan kerapatan alur permukaan jari. Untuk menguji ketepatan indikasi ini serta menggali analisis perilaku, gaya belajar, dan rekomendasi karier yang tervalidasi, lanjutkan ke Tes Online SIAP (Multiple Intelligence & Psycho Geometric) atau lakukan pemindaian 10 jari di mitra resmi 1Langkah.',
+            'learning_tendency' => $profile['learning_style'],
+            'growth_tip' => $profile['communication_style'],
+            'disclaimer' => 'Hasil ini merupakan indikasi awal dari pemindaian Super Finger. Untuk analisis yang lebih faktual, komprehensif, dan tervalidasi secara perilaku—termasuk profil lengkap, gaya belajar, komunikasi, kerja tim, serta rekomendasi akademik & karier—lanjutkan ke Psycho Geometric Test dan Multiple Intelligence Test di SIAP.',
             'scanned_at' => $scannedAt->toIso8601String(),
         ];
 
@@ -129,127 +197,183 @@ class SuperFingerService
         return (int) max(0, min(100, round($value)));
     }
 
-    private function resolveArchetypeSlug(int $ridgeDensity, int $curvatureScore, int $symmetryRatio): string
+    /**
+     * @return array{name: string, label: string, symbol: string, color: string, description: string, core_traits: array<int, string>, learning_style: string, communication_style: string}
+     */
+    private function resolveShapeProfile(string $shapeSlug): array
     {
-        if ($curvatureScore >= 64 && $symmetryRatio >= 56) {
-            return 'whorl_concentric';
+        $category = SiapCategory::query()
+            ->where('slug', $shapeSlug)
+            ->whereHas('assessment', fn ($q) => $q->where('slug', 'psycho-geometric'))
+            ->first();
+
+        $fallback = $this->fallbackShapeCatalog()[$shapeSlug] ?? $this->fallbackShapeCatalog()['square'];
+
+        if (! $category) {
+            return $fallback;
         }
 
-        if ($curvatureScore >= 56 && $ridgeDensity >= 58) {
-            return 'whorl_composite';
-        }
+        $details = is_array($category->details) ? $category->details : [];
+        $rawStrengths = (string) ($details['personal_strength'] ?? '');
+        $traits = collect(explode(';', $rawStrengths))
+            ->map(fn ($item) => ucfirst(trim($item, " \t\n\r\0\x0B.")))
+            ->filter()
+            ->take(4)
+            ->values()
+            ->all();
 
-        if ($curvatureScore < 34 && $symmetryRatio >= 50) {
-            return 'arch_structured';
-        }
-
-        if ($ridgeDensity >= 50 && $symmetryRatio < 52) {
-            return 'loop_radial';
-        }
-
-        return 'loop_ulnar';
+        return [
+            'name' => $category->name ?: $fallback['name'],
+            'label' => $category->label ?: $fallback['label'],
+            'symbol' => $category->symbol ?: $fallback['symbol'],
+            'color' => $category->color ?: $fallback['color'],
+            'description' => $category->description ?: $fallback['description'],
+            'core_traits' => $traits !== [] ? $traits : $fallback['core_traits'],
+            'learning_style' => (string) ($details['learning_style'] ?? $fallback['learning_style']),
+            'communication_style' => (string) ($details['communication_style'] ?? $fallback['communication_style']),
+        ];
     }
 
     /**
+     * @return array<int, array{slug: string, name: string, score: int, color: string}>
+     */
+    private function buildShapeStrengthBars(
+        string $shapeSlug,
+        string $shapeColor,
+        int $ridgeDensity,
+        int $curvatureScore,
+        int $symmetryRatio
+    ): array {
+        $dimensions = [
+            'square' => [
+                ['slug' => 'structured-analysis', 'name' => 'Ketelitian & Analisis Terstruktur', 'color' => $shapeColor],
+                ['slug' => 'consistency', 'name' => 'Konsistensi & Standar Kualitas', 'color' => '#2563EB'],
+                ['slug' => 'planning', 'name' => 'Perencanaan Sistematis', 'color' => '#0D9488'],
+            ],
+            'triangle' => [
+                ['slug' => 'goal-focus', 'name' => 'Fokus Target & Eksekusi', 'color' => $shapeColor],
+                ['slug' => 'decisiveness', 'name' => 'Ketegasan Pengambilan Keputusan', 'color' => '#B91C1C'],
+                ['slug' => 'leadership', 'name' => 'Inisiatif & Penggerak Tim', 'color' => '#D97706'],
+            ],
+            'rectangle' => [
+                ['slug' => 'adaptability', 'name' => 'Keterbukaan & Adaptabilitas', 'color' => $shapeColor],
+                ['slug' => 'curiosity', 'name' => 'Rasa Ingin Tahu & Eksplorasi', 'color' => '#2563EB'],
+                ['slug' => 'growth-readiness', 'name' => 'Kesiapan Bertumbuh & Transisi', 'color' => '#059669'],
+            ],
+            'circle' => [
+                ['slug' => 'empathy', 'name' => 'Empati & Kepekaan Relasional', 'color' => $shapeColor],
+                ['slug' => 'collaboration', 'name' => 'Kolaborasi & Harmonisasi Tim', 'color' => '#2563EB'],
+                ['slug' => 'listening', 'name' => 'Komunikasi Suportif', 'color' => '#7C3AED'],
+            ],
+            'squiggle' => [
+                ['slug' => 'creativity', 'name' => 'Kreativitas & Ide Orisinal', 'color' => $shapeColor],
+                ['slug' => 'associative-thinking', 'name' => 'Koneksi Gagasan Lintas Bidang', 'color' => '#E11D48'],
+                ['slug' => 'experimentation', 'name' => 'Keberanian Bereksperimen', 'color' => '#0D9488'],
+            ],
+        ];
+
+        $items = $dimensions[$shapeSlug] ?? $dimensions['square'];
+        $scores = [
+            min(95, max(76, (int) round(72 + ($curvatureScore * 0.12) + ($ridgeDensity * 0.10)))),
+            min(92, max(72, (int) round(68 + ($symmetryRatio * 0.12) + ($ridgeDensity * 0.10)))),
+            min(89, max(68, (int) round(65 + ($curvatureScore * 0.10) + ($symmetryRatio * 0.12)))),
+        ];
+
+        $result = [];
+        foreach ($items as $index => $item) {
+            $result[] = [
+                'slug' => $item['slug'],
+                'name' => $item['name'],
+                'score' => $scores[$index] ?? 78,
+                'color' => $item['color'],
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
+     * Embedded fallback copy matching the 5 Psycho Geometric categories.
+     *
      * @return array<string, array<string, mixed>>
      */
-    private function archetypeCatalog(): array
+    private function fallbackShapeCatalog(): array
     {
         return [
-            'whorl_concentric' => [
-                'pattern_name' => 'Pola Pusaran Konsentris (Whorl)',
-                'pattern_badge' => 'WHORL • FOKUS INTI',
-                'intelligence_title' => 'Potensi Dasar Analitis & Strategis',
-                'summary' => 'Kombinasi kurvatura melingkar dan simetri alur yang terpusat mengindikasikan kecenderungan berpikir sistematis, mandiri, dan berorientasi target jangka panjang. Kamu cenderung kuat saat memecah masalah kompleks menjadi struktur yang terukur.',
-                'potentials' => [
-                    ['slug' => 'logical-mathematical', 'name' => 'Logical-Mathematical Intelligence', 'color' => '#2563EB'],
-                    ['slug' => 'intrapersonal', 'name' => 'Intrapersonal Intelligence', 'color' => '#7C3AED'],
-                    ['slug' => 'spatial', 'name' => 'Visual-Spatial Intelligence', 'color' => '#0D9488'],
-                ],
+            'square' => [
+                'name' => 'Square (Kotak)',
+                'label' => 'Terstruktur • Teliti • Sistematis',
+                'symbol' => '■',
+                'color' => '#4783C8',
+                'description' => 'Cenderung menyukai keteraturan, kejelasan, konsistensi, dan langkah yang terencana. Biasanya nyaman ketika tujuan, aturan, serta ekspektasi dijelaskan dengan rinci. Dalam situasi baru, ia dapat mengamati dan mengumpulkan informasi sebelum bertindak.',
                 'core_traits' => [
-                    'Mampu menjaga konsentrasi mendalam pada satu tujuan utama',
-                    'Menyukai kejelasan logika, pola sebab-akibat, dan standar kualitas',
-                    'Cenderung mengambil keputusan berdasarkan analisis objektif',
-                    'Mandiri dalam mengevaluasi progres belajar diri sendiri',
+                    'Teliti dan terorganisasi dalam menuntaskan pekerjaan',
+                    'Konsisten serta dapat diandalkan menjaga standar kualitas',
+                    'Memperhatikan detail dan kuat dalam mengikuti prosedur',
+                    'Menyelesaikan tugas secara bertahap dan terukur',
                 ],
-                'learning_tendency' => 'Paling efektif belajar melalui kerangka konsep utuh, studi kasus analitis, diagram alur, dan tantangan pemecahan masalah bertingkat.',
-                'growth_tip' => 'Imbangi keteguhan prinsip dengan diskusi terbuka agar ide strategismu lebih mudah diterima tim dengan ritme berbeda.',
+                'learning_style' => 'Cenderung terbantu oleh materi runtut, contoh konkret, catatan terstruktur, agenda belajar, checklist, serta pemecahan tugas besar menjadi tahapan kecil.',
+                'communication_style' => 'Cenderung menyukai komunikasi jelas, spesifik, runtut, dan berbasis fakta; tetap latih fleksibilitas saat informasi belum lengkap.',
             ],
-            'whorl_composite' => [
-                'pattern_name' => 'Pola Pusaran Ganda (Composite Whorl)',
-                'pattern_badge' => 'COMPOSITE • MULTIDIMENSI',
-                'intelligence_title' => 'Potensi Dasar Kreatif & Multidimensi',
-                'summary' => 'Kepadatan alur yang tinggi dengan variasi arah lengkungan mencerminkan fleksibilitas sudut pandang dan daya hubung ide lintas bidang. Kamu mudah menangkap nuansa visual, bahasa, dan pola kreatif secara bersamaan.',
-                'potentials' => [
-                    ['slug' => 'spatial', 'name' => 'Visual-Spatial Intelligence', 'color' => '#0D9488'],
-                    ['slug' => 'linguistic', 'name' => 'Linguistic Intelligence', 'color' => '#DC2626'],
-                    ['slug' => 'musical', 'name' => 'Musical Intelligence', 'color' => '#D97706'],
-                ],
+            'triangle' => [
+                'name' => 'Triangle (Segitiga)',
+                'label' => 'Berorientasi tujuan • Tegas • Penggerak',
+                'symbol' => '▲',
+                'color' => '#DF2020',
+                'description' => 'Cenderung berorientasi pada tujuan, hasil, tantangan, dan kemajuan. Dapat menikmati situasi yang memberi kesempatan mengambil inisiatif, membuat keputusan, dan melihat dampak tindakan.',
                 'core_traits' => [
-                    'Cepat menghubungkan gagasan dari dua bidang yang tampak berbeda',
-                    'Peka terhadap komposisi visual, ritme komunikasi, dan konteks',
-                    'Adaptif menghadapi perubahan situasi yang dinamis',
-                    'Kaya ide orisinal saat diberi ruang eksplorasi bebas',
+                    'Berani mengambil inisiatif dan fokus pada target',
+                    'Tegas, cepat bertindak, dan berorientasi solusi',
+                    'Kompetitif secara konstruktif dalam mengejar hasil',
+                    'Mampu menggerakkan orang lain menuju tujuan bersama',
                 ],
-                'learning_tendency' => 'Belajar optimal lewat proyek kreatif, peta pikiran (mind-map), analogi cerita, dan variasi media audio-visual.',
-                'growth_tip' => 'Gunakan prioritas mingguan sederhana agar banyaknya ide hebat tidak membuat energi belajarmu terpecah.',
+                'learning_style' => 'Cenderung terbantu oleh target menantang, pembelajaran berbasis proyek, studi kasus, dan penerapan langsung dengan batas waktu realistis.',
+                'communication_style' => 'Cenderung langsung, ringkas, tegas, dan berorientasi keputusan; latih mendengar sampai tuntas serta mempertimbangkan masukan anggota.',
             ],
-            'loop_ulnar' => [
-                'pattern_name' => 'Pola Lengkungan Dinamis (Ulnar Loop)',
-                'pattern_badge' => 'ULNAR LOOP • ADAPTIF',
-                'intelligence_title' => 'Potensi Dasar Adaptif & Interpersonal',
-                'summary' => 'Aliran alur yang mengalir selaras menuju satu sisi menunjukkan keluwesan beradaptasi, kepekaan sosial, dan kemudahan membangun jembatan komunikasi dengan berbagai karakter orang.',
-                'potentials' => [
-                    ['slug' => 'interpersonal', 'name' => 'Interpersonal Intelligence', 'color' => '#E11D48'],
-                    ['slug' => 'linguistic', 'name' => 'Linguistic Intelligence', 'color' => '#2563EB'],
-                    ['slug' => 'bodily-kinesthetic', 'name' => 'Bodily-Kinesthetic Intelligence', 'color' => '#059669'],
-                ],
+            'rectangle' => [
+                'name' => 'Rectangle (Persegi Panjang)',
+                'label' => 'Eksploratif • Transisi • Mencari arah',
+                'symbol' => '▭',
+                'color' => '#D18637',
+                'description' => 'Dalam kerangka ini, Rectangle dipahami sebagai fase eksplorasi atau pencarian arah yang terbuka pada perspektif baru, pembelajaran lintas bidang, dan pertumbuhan diri bertahap.',
                 'core_traits' => [
-                    'Mudah membaca suasana kelompok dan menjaga kolaborasi tetap hangat',
-                    'Cepat menyesuaikan gaya komunikasi dengan lawan bicara',
-                    'Belajar cepat melalui praktik langsung dan interaksi sosial',
-                    'Responsif terhadap umpan balik dan peluang baru',
+                    'Terbuka pada perubahan dan mau mencoba pendekatan baru',
+                    'Adaptif serta peka terhadap pengalaman belajar yang beragam',
+                    'Berpotensi menemukan sudut pandang unik lintas bidang',
+                    'Mampu berkembang pesat saat eksplorasi disertai refleksi',
                 ],
-                'learning_tendency' => 'Berkembang pesat dalam kelompok diskusi, simulasi peran, mentoring dua arah, dan praktik kolaboratif nyata.',
-                'growth_tip' => 'Sisihkan waktu refleksi pribadi secara rutin agar keputusanmu tetap selaras dengan aspirasimu sendiri, bukan sekadar mengikuti arus.',
+                'learning_style' => 'Dapat terbantu oleh variasi metode, eksperimen belajar 1–2 minggu, portofolio, dan umpan balik berkala untuk menemukan kebiasaan inti.',
+                'communication_style' => 'Nyaman dengan pertanyaan terbuka dan ruang merumuskan gagasan; latih menyatakan komitmen dan prioritas sementara dengan jelas.',
             ],
-            'loop_radial' => [
-                'pattern_name' => 'Pola Lengkungan Eksploratif (Radial Loop)',
-                'pattern_badge' => 'RADIAL LOOP • INOVATIF',
-                'intelligence_title' => 'Potensi Dasar Kritis & Inovatif',
-                'summary' => 'Distribusi alur yang kontras dan asimetris menandakan rasa ingin tahu tinggi serta keberanian mempertanyakan cara lama. Kamu terdorong mencari pendekatan baru yang lebih cerdas dan efisien.',
-                'potentials' => [
-                    ['slug' => 'logical-mathematical', 'name' => 'Logical-Mathematical Intelligence', 'color' => '#2563EB'],
-                    ['slug' => 'naturalistic', 'name' => 'Naturalistic Intelligence', 'color' => '#16A34A'],
-                    ['slug' => 'spatial', 'name' => 'Visual-Spatial Intelligence', 'color' => '#9333EA'],
-                ],
+            'circle' => [
+                'name' => 'Circle (Lingkaran)',
+                'label' => 'Empatik • Kolaboratif • Relasional',
+                'symbol' => '●',
+                'color' => '#439D8A',
+                'description' => 'Cenderung memperhatikan hubungan, suasana, dan kebutuhan orang lain. Dapat menikmati kerja sama, mendengarkan, serta membangun rasa kebersamaan dalam kelompok.',
                 'core_traits' => [
-                    'Berani berpikir berbeda dan menemukan celah perbaikan yang luput dari orang lain',
-                    'Cepat mengenali anomali atau pola perubahan di lingkungan sekitar',
-                    'Tertantang oleh eksperimen dan hipotesis terbuka',
-                    'Punya inisiatif tinggi saat menemukan topik yang memicu rasa penasaran',
+                    'Empatik, suportif, dan menjadi pendengar yang baik',
+                    'Mampu membangun relasi hangat dan menjaga keharmonisan',
+                    'Kooperatif dan peka terhadap dinamika suasana kelompok',
+                    'Sering berperan sebagai penghubung dan fasilitator tim',
                 ],
-                'learning_tendency' => 'Menikmati pembelajaran berbasis riset kecil, eksperimen langsung, debat sehat, dan eksplorasi fenomena nyata.',
-                'growth_tip' => 'Latih kesabaran dalam mendokumentasikan langkah kerja agar terobosanmu mudah direplikasi dan dipahami orang lain.',
+                'learning_style' => 'Cenderung terbantu oleh diskusi terarah, belajar berpasangan/kelompok, tutor sebaya, dan mengaitkan materi dengan pengalaman nyata.',
+                'communication_style' => 'Cenderung hangat, suportif, dan memperhatikan perasaan lawan bicara; latih menyampaikan kritik serta batas diri secara jujur dan sopan.',
             ],
-            'arch_structured' => [
-                'pattern_name' => 'Pola Gelombang Terstruktur (Arch)',
-                'pattern_badge' => 'ARCH • KONSISTEN',
-                'intelligence_title' => 'Potensi Dasar Praktis & Sistematis',
-                'summary' => 'Alur gelombang yang stabil dan simetris mencerminkan ketenangan eksekusi, ketahanan kerja bertahap, serta kecenderungan mengutamakan hasil nyata yang membumi dan dapat diandalkan.',
-                'potentials' => [
-                    ['slug' => 'bodily-kinesthetic', 'name' => 'Bodily-Kinesthetic Intelligence', 'color' => '#059669'],
-                    ['slug' => 'naturalistic', 'name' => 'Naturalistic Intelligence', 'color' => '#16A34A'],
-                    ['slug' => 'intrapersonal', 'name' => 'Intrapersonal Intelligence', 'color' => '#475569'],
-                ],
+            'squiggle' => [
+                'name' => 'Squiggle (Garis Bergelombang)',
+                'label' => 'Kreatif • Imajinatif • Eksperimental',
+                'symbol' => '〰',
+                'color' => '#8065CF',
+                'description' => 'Cenderung tertarik pada gagasan, kemungkinan, kreativitas, dan cara pandang yang tidak biasa. Dapat menikmati kebebasan bereksperimen dan menghubungkan ide dari berbagai bidang.',
                 'core_traits' => [
-                    'Stabil di bawah tekanan dan konsisten menuntaskan tanggung jawab',
-                    'Menyukai langkah konkret yang teruji daripada spekulasi berlebihan',
-                    'Terampil menguasai keahlian teknis melalui latihan berulang',
-                    'Dapat diandalkan sebagai penopang utama eksekusi tim',
+                    'Imajinatif dan produktif menghasilkan banyak ide baru',
+                    'Fleksibel, ingin tahu, dan melihat hubungan yang tidak biasa',
+                    'Berani bereksperimen dengan pendekatan kreatif',
+                    'Mampu menawarkan alternatif solusi pemecah kebuntuan',
                 ],
-                'learning_tendency' => 'Paling cepat menyerap materi lewat contoh langkah demi langkah, praktik lapangan, dan latihan konsisten yang terukur.',
-                'growth_tip' => 'Sesekali tantang diri mencoba metode baru lebih awal sebelum merasa seratus persen siap agar momentum belajarmu makin cepat.',
+                'learning_style' => 'Cenderung terbantu oleh proyek kreatif, mind map, prototipe, dan brainstorming dengan tahapan jelas agar ide tuntas dikerjakan.',
+                'communication_style' => 'Cenderung ekspresif dan asosiatif menggunakan cerita atau analogi visual; latih merangkum inti agar ide siap dijalankan tim.',
             ],
         ];
     }

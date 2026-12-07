@@ -16,6 +16,7 @@ use App\Services\Payment\PaymentService;
 use App\Services\SiapAssessmentService;
 use App\Services\SuperFingerService;
 use App\Services\XpService;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -537,6 +538,9 @@ class SiapController extends Controller
         $miAttempt = $miAssessment ? $actorCompletedAttempts->get($miAssessment->id) : null;
         $psychoAttempt = $psychoAssessment ? $actorCompletedAttempts->get($psychoAssessment->id) : null;
 
+        $order->loadMissing(['user', 'attempt']);
+        $prefilledBirthDate = $this->superFingerService->resolveActorBirthDate($order, $user);
+
         $isLocalDev = app()->environment('local');
         $isSimulation = session()->has(\App\Services\SiapSimulationService::SESSION_KEY);
         $canUseTestBypass = $isLocalDev || $isSimulation;
@@ -551,6 +555,8 @@ class SiapController extends Controller
             'psychoAssessment' => $psychoAssessment,
             'miAttempt' => $miAttempt,
             'psychoAttempt' => $psychoAttempt,
+            'prefilledBirthDate' => $prefilledBirthDate,
+            'needsBirthDate' => empty($prefilledBirthDate),
             'isLocalDev' => $isLocalDev,
             'isSimulation' => $isSimulation,
             'canUseTestBypass' => $canUseTestBypass,
@@ -558,7 +564,7 @@ class SiapController extends Controller
     }
 
     /**
-     * Save client-computed non-biometric Super Finger metrics & return Potensi Dasar Kecerdasan analysis.
+     * Save client-computed non-biometric Super Finger metrics & return Psycho Geometric initial indication.
      */
     public function saveSuperFingerScan(Request $request, SiapOrder $order): JsonResponse
     {
@@ -576,6 +582,9 @@ class SiapController extends Controller
             ], 403);
         }
 
+        $order->loadMissing(['user', 'attempt']);
+        $existingBirthDate = $this->superFingerService->resolveActorBirthDate($order, $user);
+
         $validated = $request->validate([
             'ridge_density' => 'required|numeric|min:0|max:100',
             'curvature_score' => 'required|numeric|min:0|max:100',
@@ -583,9 +592,25 @@ class SiapController extends Controller
             'sharpness_score' => 'required|numeric|min:0|max:100',
             'finger_label' => 'required|in:thumb_right,index_right,middle_right,thumb_left,index_left,middle_left',
             'visual_signature_hash' => 'nullable|string|max:64',
+            'birth_date' => $existingBirthDate
+                ? 'nullable|date|before_or_equal:today'
+                : 'required|date|before_or_equal:today',
+        ], [
+            'birth_date.required' => 'Tanggal lahir wajib diisi terlebih dahulu sebelum memulai pemindaian.',
         ]);
 
-        $result = $this->superFingerService->analyzeAndPersist($order, $validated);
+        $effectiveBirthDate = $existingBirthDate
+            ?: Carbon::parse($validated['birth_date'])->format('Y-m-d');
+
+        if (! $existingBirthDate && $effectiveBirthDate) {
+            $targetUser = $order->user ?: $user;
+            if ($targetUser && empty($targetUser->birth_date)) {
+                $targetUser->update(['birth_date' => $effectiveBirthDate]);
+            }
+            session(['siap_sf_birth_date' => $effectiveBirthDate]);
+        }
+
+        $result = $this->superFingerService->analyzeAndPersist($order, $validated, $effectiveBirthDate);
 
         return response()->json([
             'success' => true,
