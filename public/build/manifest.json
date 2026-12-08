@@ -1,6 +1,10 @@
 {
+  "_browser-BeMEBtOm.js": {
+    "file": "assets/browser-BeMEBtOm.js",
+    "name": "browser"
+  },
   "resources/css/app.css": {
-    "file": "assets/app-DlNEeBgA.css",
+    "file": "assets/app-Drzl8lQG.css",
     "src": "resources/css/app.css",
     "isEntry": true,
     "name": "app",
@@ -14,10 +18,22 @@
     "src": "resources/js/app.js",
     "isEntry": true
   },
+  "resources/js/siap-qr.js": {
+    "file": "assets/siap-qr-CnjuqK9r.js",
+    "name": "siap-qr",
+    "src": "resources/js/siap-qr.js",
+    "isEntry": true,
+    "imports": [
+      "_browser-BeMEBtOm.js"
+    ]
+  },
   "resources/js/super-finger.js": {
-    "file": "assets/super-finger-DyHi5Omp.js",
+    "file": "assets/super-finger-0emUcOqu.js",
     "name": "super-finger",
     "src": "resources/js/super-finger.js",
-    "isEntry": true
+    "isEntry": true,
+    "imports": [
+      "_browser-BeMEBtOm.js"
+    ]
   }
 }

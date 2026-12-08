@@ -1954,4 +1954,5 @@ return [
     'siap_view_public' => 'SIAP Public Page',
     'siap_portal_badge' => 'SIAP Portal',
     'siap_admin_portal_badge' => 'SIAP Admin',
+    'siap_sim_accounts_menu' => 'Simulation Accounts',
 ];

@@ -6,10 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\PromoCode;
 use App\Models\Quiz;
 use App\Models\TestAttempt;
-use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -270,5 +268,13 @@ class GlobalQuizController extends Controller
         $quiz = Quiz::where('is_global', true)->first();
 
         return view('exports.quiz-results-pdf', compact('quiz', 'attempts'));
+    }
+
+    /**
+     * Redirect legacy Global Quiz admin page to Manage SIAP.
+     */
+    public function redirectToSiap(): RedirectResponse
+    {
+        return redirect()->route('admin.siap.index');
     }
 }

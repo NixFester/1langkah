@@ -11,7 +11,6 @@ use App\Models\SiapOrder;
 use App\Models\User;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Str;
 
 class SiapAssessmentService
 {
@@ -344,6 +343,10 @@ class SiapAssessmentService
             return false;
         }
 
+        if ($user && $user->hasSiapPaymentBypass()) {
+            return true;
+        }
+
         $actorFilter = function ($query) use ($user, $guestToken) {
             if ($user) {
                 $query->where('user_id', $user->id);
@@ -583,6 +586,7 @@ class SiapAssessmentService
 
         if ($order->redeem_status === SiapOrder::REDEEM_USED) {
             $usedAt = $order->redeemed_at?->format('d/m/Y H:i') ?? '-';
+
             return [
                 'success' => false,
                 'message' => "Kode {$code} sudah pernah digunakan pada {$usedAt}. Satu kode hanya berlaku satu kali.",

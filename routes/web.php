@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\GlobalQuizController;
 use App\Http\Controllers\Admin\OptionController;
 use App\Http\Controllers\Admin\PictureController;
 use App\Http\Controllers\Admin\SiapAdminController;
+use App\Http\Controllers\Admin\SiapSimulationAccountController;
 use App\Http\Controllers\Admin\SiapSimulationController;
 use App\Http\Controllers\Api\LeaderboardController;
 use App\Http\Controllers\Api\NotificationController;
@@ -12,6 +13,8 @@ use App\Http\Controllers\Api\ProgressController;
 use App\Http\Controllers\Api\RatingController;
 use App\Http\Controllers\Api\XenditWebhookController;
 use App\Http\Controllers\Auth\GoogleAuthController;
+use App\Http\Controllers\LegacySiapRedirectController;
+use App\Http\Controllers\LocaleController;
 use App\Http\Controllers\Mentor\MentorAttendanceController;
 use App\Http\Controllers\Mentor\MentorBootcampController;
 use App\Http\Controllers\Mentor\MentorCourseController;
@@ -27,18 +30,12 @@ use App\Http\Controllers\Pages\PortfolioController;
 use App\Http\Controllers\Pages\QrController;
 use App\Http\Controllers\QuizController;
 use App\Http\Controllers\Student\SiapController;
+use App\Http\Controllers\Student\SiapQrLoginController;
 use App\Http\Controllers\Superadmin\DashboardController;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 // ── Domain-agnostic shared routes (work same-origin on both 1langkah.com and siap.1langkah.com) ──
-Route::get('lang/{locale}', function ($locale) {
-    if (in_array($locale, ['id', 'en'])) {
-        session()->put('locale', $locale);
-    }
-
-    return redirect()->back();
-})->name('lang.switch');
+Route::get('lang/{locale}', LocaleController::class)->name('lang.switch');
 
 Route::middleware('auth')->group(function () {
     Route::get('/api/notifications', [NotificationController::class, 'index'])->name('api.notifications');
@@ -68,6 +65,9 @@ $registerSiapPublicRoutes = function (): void {
     Route::post('/checkout/{product}/process', [SiapController::class, 'processCheckout'])->name('checkout.process');
     Route::get('/order/{order}/success', [SiapController::class, 'orderSuccess'])->name('order.success');
     Route::post('/simulation/exit', [SiapSimulationController::class, 'exit'])->name('simulation.exit');
+    Route::get('/qr-login/{token}', SiapQrLoginController::class)
+        ->middleware('throttle:30,1')
+        ->name('qr-login');
 };
 
 // ── SIAP Admin Routes ────────────────────────────────────────────────────────
@@ -77,6 +77,9 @@ $registerSiapAdminRoutes = function (): void {
     Route::post('/simulate/start', [SiapSimulationController::class, 'start'])->name('simulate.start');
     Route::get('/simulate-super-finger', [SiapSimulationController::class, 'superFingerEntry'])->name('simulate-super-finger');
     Route::post('/simulate-super-finger/start', [SiapSimulationController::class, 'startSuperFinger'])->name('simulate-super-finger.start');
+    Route::get('/simulation-accounts', [SiapSimulationAccountController::class, 'index'])->name('simulation-accounts.index');
+    Route::post('/simulation-accounts', [SiapSimulationAccountController::class, 'store'])->name('simulation-accounts.store');
+    Route::delete('/simulation-accounts/{simulationAccount}', [SiapSimulationAccountController::class, 'destroy'])->name('simulation-accounts.destroy');
     Route::post('/config', [SiapAdminController::class, 'updateConfig'])->name('config.update');
     Route::post('/pricing', [SiapAdminController::class, 'updatePricing'])->name('pricing.update');
     Route::get('/assessments/{assessment}/questions', [SiapAdminController::class, 'questions'])->name('questions');
@@ -210,9 +213,19 @@ $registerMainRoutes = function (): void {
     // ── QR Display page (for admin to show QR to students) ───────────────────
     Route::get('/qr/{code}', [QrController::class, 'display'])->name('scan.qr');
 
+    // ── QR Auto-Login for Simulation Accounts (Main 1Langkah Portal) ───────
+    Route::get('/qr-login/{token}', SiapQrLoginController::class)
+        ->middleware('throttle:30,1')
+        ->name('qr-login');
+
     // -- Admin-only (auth + admin middleware)
     Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
         Route::get('/dashboard', [AdminController::class, 'dashboard'])->name('dashboard');
+
+        // QR Simulation Accounts (Platform-wide Payment Bypass)
+        Route::get('/simulation-accounts', [SiapSimulationAccountController::class, 'index'])->name('simulation-accounts.index');
+        Route::post('/simulation-accounts', [SiapSimulationAccountController::class, 'store'])->name('simulation-accounts.store');
+        Route::delete('/simulation-accounts/{simulationAccount}', [SiapSimulationAccountController::class, 'destroy'])->name('simulation-accounts.destroy');
 
         Route::get('/users', [AdminController::class, 'users'])->name('users');
         Route::get('/users/new', [AdminController::class, 'createUserForm'])->name('users.new');
@@ -281,7 +294,7 @@ $registerMainRoutes = function (): void {
         Route::get('/quizzes/{quiz}/results/export-pdf', [App\Http\Controllers\Admin\QuizController::class, 'exportPdf'])->name('quizzes.results.export-pdf');
 
         // Legacy Global Quiz -> redirect to Manage SIAP
-        Route::get('/global-quiz', fn () => redirect()->route('admin.siap.index'))->name('global-quiz');
+        Route::get('/global-quiz', [GlobalQuizController::class, 'redirectToSiap'])->name('global-quiz');
         Route::post('/global-quiz/config', [GlobalQuizController::class, 'updateConfig'])->name('global-quiz.config.update');
         Route::post('/global-quiz/store', [GlobalQuizController::class, 'store'])->name('global-quiz.store');
         Route::post('/global-quiz/promos', [GlobalQuizController::class, 'storePromo'])->name('global-quiz.promos.store');
@@ -499,31 +512,9 @@ if ($useSiapSubdomain) {
         $registerMainRoutes();
 
         // Legacy 301 redirects from 1langkah.com/siap/* and 1langkah.com/admin/siap/*
-        Route::get('/siap/{any?}', function (Request $request, ?string $any = null) {
-            $target = rtrim(route('siap.index'), '/');
-            if ($any !== null && $any !== '') {
-                $target .= '/'.ltrim($any, '/');
-            }
-            $query = $request->getQueryString();
-            if ($query !== null && $query !== '') {
-                $target .= '?'.$query;
-            }
+        Route::get('/siap/{any?}', [LegacySiapRedirectController::class, 'redirectPublic'])->where('any', '.*');
 
-            return redirect()->away($target, 301);
-        })->where('any', '.*');
-
-        Route::get('/admin/siap/{any?}', function (Request $request, ?string $any = null) {
-            $target = rtrim(route('admin.siap.index'), '/');
-            if ($any !== null && $any !== '') {
-                $target .= '/'.ltrim($any, '/');
-            }
-            $query = $request->getQueryString();
-            if ($query !== null && $query !== '') {
-                $target .= '?'.$query;
-            }
-
-            return redirect()->away($target, 301);
-        })->where('any', '.*');
+        Route::get('/admin/siap/{any?}', [LegacySiapRedirectController::class, 'redirectAdmin'])->where('any', '.*');
     });
 } else {
     Route::prefix('siap')->name('siap.')->group($registerSiapPublicRoutes);

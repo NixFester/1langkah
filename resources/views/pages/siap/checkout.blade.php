@@ -97,20 +97,36 @@
                 </label>
             </div>
 
-            <!-- Xendit Payment Notice Card -->
-            <div class="rounded-2xl border border-stone-200 bg-white p-6">
-                <div class="flex items-start gap-4">
-                    <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-red-50 text-[#E50000]">
-                        <x-icon name="shieldCheck" class="h-6 w-6" />
-                    </div>
-                    <div>
-                        <h2 class="font-display text-base font-semibold text-[#292C33]">Pembayaran via Xendit</h2>
-                        <p class="mt-1 text-sm leading-6 text-slate-600">
-                            Anda akan diarahkan ke halaman checkout Xendit untuk memilih metode pembayaran yang tersedia (QRIS, Virtual Account, E-Wallet, atau Kartu Kredit/Debit) dan menyelesaikan transaksi secara aman.
-                        </p>
+            <!-- Payment Notice Card -->
+            @if(! empty($isPaymentBypassAccount))
+                <div class="rounded-2xl border border-emerald-200 bg-emerald-50 p-6">
+                    <div class="flex items-start gap-4">
+                        <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
+                            <x-icon name="shieldCheck" class="h-6 w-6" />
+                        </div>
+                        <div>
+                            <h2 class="font-display text-base font-semibold text-emerald-900">Mode Akun Simulasi · Bypass Pembayaran</h2>
+                            <p class="mt-1 text-sm leading-6 text-emerald-800">
+                                Akun simulasi ini aktif dengan bypass pembayaran (Rp0). Klik tombol konfirmasi di kanan untuk membuka seluruh hasil dan akses SIAP secara langsung tanpa melalui Xendit.
+                            </p>
+                        </div>
                     </div>
                 </div>
-            </div>
+            @else
+                <div class="rounded-2xl border border-stone-200 bg-white p-6">
+                    <div class="flex items-start gap-4">
+                        <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-red-50 text-[#E50000]">
+                            <x-icon name="shieldCheck" class="h-6 w-6" />
+                        </div>
+                        <div>
+                            <h2 class="font-display text-base font-semibold text-[#292C33]">Pembayaran via Xendit</h2>
+                            <p class="mt-1 text-sm leading-6 text-slate-600">
+                                Anda akan diarahkan ke halaman checkout Xendit untuk memilih metode pembayaran yang tersedia (QRIS, Virtual Account, E-Wallet, atau Kartu Kredit/Debit) dan menyelesaikan transaksi secara aman.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            @endif
 
             <!-- Promo Code Card -->
             <div class="rounded-2xl border border-stone-200 bg-white p-6">
@@ -176,17 +192,23 @@
 
                 <p class="flex justify-between border-t border-stone-200 pt-4 text-lg font-bold text-[#292C33]">
                     <span>Total</span>
-                    <span class="text-[#E50000]" x-text="formattedFinal">Rp{{ number_format($promoPrice, 0, ',', '.') }}</span>
+                    @if(! empty($isPaymentBypassAccount))
+                        <span class="text-emerald-700">Rp0 (Bypass Simulasi)</span>
+                    @else
+                        <span class="text-[#E50000]" x-text="formattedFinal">Rp{{ number_format($promoPrice, 0, ',', '.') }}</span>
+                    @endif
                 </p>
             </div>
 
             <button type="submit"
-                class="mt-6 min-h-12 w-full cursor-pointer rounded-xl bg-[#E50000] px-4 text-sm font-semibold text-white transition hover:bg-red-700">
-                Lanjutkan Pembayaran
+                class="mt-6 min-h-12 w-full cursor-pointer rounded-xl {{ ! empty($isPaymentBypassAccount) ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-[#E50000] hover:bg-red-700' }} px-4 text-sm font-semibold text-white transition">
+                {{ ! empty($isPaymentBypassAccount) ? 'Aktifkan Akses Gratis (Simulasi)' : 'Lanjutkan Pembayaran' }}
             </button>
 
             <p class="mt-4 text-center text-xs text-slate-500">
-                @if(config('payment.driver') === 'xendit')
+                @if(! empty($isPaymentBypassAccount))
+                    Mode akun simulasi QR aktif · akses terbuka seketika tanpa pembayaran.
+                @elseif(config('payment.driver') === 'xendit')
                     Pembayaran aman diproses melalui Xendit. Anda akan diarahkan ke halaman checkout Xendit.
                 @else
                     Mode Mock Payment aktif · pembayaran akan langsung dikonfirmasi.

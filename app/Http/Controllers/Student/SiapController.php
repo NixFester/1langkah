@@ -12,8 +12,10 @@ use App\Models\SiapOrder;
 use App\Models\TestAttempt;
 use App\Models\User;
 use App\Services\AchievementService;
+use App\Services\Payment\Drivers\XenditPaymentDriver;
 use App\Services\Payment\PaymentService;
 use App\Services\SiapAssessmentService;
+use App\Services\SiapSimulationService;
 use App\Services\SuperFingerService;
 use App\Services\XpService;
 use Carbon\Carbon;
@@ -185,9 +187,9 @@ class SiapController extends Controller
                 ->first();
         }
 
-        $isSimulation = session()->has(\App\Services\SiapSimulationService::SESSION_KEY)
+        $isSimulation = session()->has(SiapSimulationService::SESSION_KEY)
             && $user
-            && app(\App\Services\SiapSimulationService::class)->isSimulationUser($user);
+            && app(SiapSimulationService::class)->isSimulationUser($user);
 
         if (! $draft) {
             $defaultGoogleEmail = ($user && Str::endsWith(strtolower((string) $user->email), ['@gmail.com', '@googlemail.com']))
@@ -195,7 +197,7 @@ class SiapController extends Controller
                 : ($lastPersonalInfo?->google_email ?? '');
 
             if ($defaultGoogleEmail === '' && $isSimulation) {
-                $adminId = session(\App\Services\SiapSimulationService::SESSION_KEY.'.admin_id');
+                $adminId = session(SiapSimulationService::SESSION_KEY.'.admin_id');
                 $adminUser = $adminId ? User::find((int) $adminId) : null;
                 $defaultGoogleEmail = ($adminUser && Str::endsWith(strtolower((string) $adminUser->email), ['@gmail.com', '@googlemail.com']))
                     ? $adminUser->email
@@ -542,8 +544,8 @@ class SiapController extends Controller
         $prefilledBirthDate = $this->superFingerService->resolveActorBirthDate($order, $user);
 
         $isLocalDev = app()->environment('local');
-        $isSimulation = session()->has(\App\Services\SiapSimulationService::SESSION_KEY);
-        $canUseTestBypass = $isLocalDev || $isSimulation;
+        $isSimulation = session()->has(SiapSimulationService::SESSION_KEY);
+        $canUseTestBypass = $isLocalDev || $isSimulation || ($user?->hasSiapPaymentBypass() ?? false);
 
         return view('pages.siap.super-finger-scan', [
             'order' => $order,
@@ -718,6 +720,7 @@ class SiapController extends Controller
             'attempt' => $resolved['attempt'],
             'activePromos' => $activePromos,
             'lastAttemptInfo' => $lastAttemptInfo,
+            'isPaymentBypassAccount' => (bool) ($user && $user->hasSiapPaymentBypass()),
         ]);
     }
 
@@ -799,12 +802,13 @@ class SiapController extends Controller
         ]);
 
         $isSimulation = session()->has('siap_simulation');
+        $isPaymentBypass = (bool) ($user && $user->hasSiapPaymentBypass());
         $basePrice = (float) $resolved['promo_price'];
         $code = strtoupper(trim((string) ($validated['promo_code'] ?? '')));
         $promoDiscount = 0;
         $appliedPromo = null;
 
-        if ($code !== '') {
+        if (! $isPaymentBypass && $code !== '') {
             $promo = PromoCode::whereRaw('UPPER(code) = ?', [$code])->first();
             if ($promo && $promo->isValid() && (! $promo->min_purchase || $basePrice >= (float) $promo->min_purchase)) {
                 $promoDiscount = (int) round($promo->calculateDiscount($basePrice));
@@ -815,8 +819,11 @@ class SiapController extends Controller
             }
         }
 
-        $finalAmount = max(0, (int) $basePrice - $promoDiscount);
+        $finalAmount = $isPaymentBypass ? 0 : max(0, (int) $basePrice - $promoDiscount);
         $totalDiscount = max(0, (int) $resolved['normal_price'] - $finalAmount);
+        $paymentMethod = $isPaymentBypass
+            ? 'qr_simulation_bypass'
+            : ($finalAmount === 0 ? 'promo' : ($isSimulation ? 'xendit_sandbox' : config('payment.driver', 'xendit')));
 
         $order = SiapOrder::create([
             'user_id' => $user?->id,
@@ -830,7 +837,7 @@ class SiapController extends Controller
             'email' => $validated['email'],
             'parent_whatsapp' => $validated['parent_whatsapp'],
             'parental_consent' => true,
-            'payment_method' => $finalAmount === 0 ? 'promo' : ($isSimulation ? 'xendit_sandbox' : config('payment.driver', 'xendit')),
+            'payment_method' => $paymentMethod,
             'normal_price' => $resolved['normal_price'],
             'discount_amount' => $totalDiscount,
             'final_price' => $finalAmount,
@@ -851,12 +858,12 @@ class SiapController extends Controller
             'customer_phone' => $order->parent_whatsapp,
             'use_sandbox' => $isSimulation,
             'is_sandbox' => $isSimulation,
-            'is_simulation' => $isSimulation,
+            'is_simulation' => $isSimulation || $isPaymentBypass,
         ];
 
         if ($finalAmount > 0 && ($isSimulation || ! $paymentService->isMockDriver())) {
             $paymentResult = $isSimulation
-                ? app(\App\Services\Payment\Drivers\XenditPaymentDriver::class)->createPayment(
+                ? app(XenditPaymentDriver::class)->createPayment(
                     $user,
                     'siap_order',
                     $order->id,
@@ -896,12 +903,15 @@ class SiapController extends Controller
                 ->with('error', 'Unable to process payment.');
         }
 
-        // Mock payment driver or 100% promo discount
+        // Mock payment driver, payment bypass simulation account, or 100% promo discount
+        $txDriver = $isPaymentBypass ? 'qr_simulation_bypass' : ($finalAmount === 0 ? 'promo' : 'mock');
+        $txPrefix = $isPaymentBypass ? 'SIM-BYPASS-' : ($finalAmount === 0 ? 'FREE-SIAP-' : 'MOCK-SIAP-');
+
         $tx = PaymentTransaction::create([
             'user_id' => $user?->id,
-            'external_id' => ($finalAmount === 0 ? 'FREE-SIAP-' : 'MOCK-SIAP-').strtoupper(Str::random(8)),
+            'external_id' => $txPrefix.strtoupper(Str::random(8)),
             'payment_id' => 'PAY-'.strtoupper(Str::random(10)),
-            'driver' => $finalAmount === 0 ? 'promo' : 'mock',
+            'driver' => $txDriver,
             'item_type' => SiapOrder::class,
             'item_id' => $order->id,
             'amount' => $finalAmount,
@@ -938,7 +948,7 @@ class SiapController extends Controller
         if ($order->status === SiapOrder::STATUS_PENDING && $order->payment_transaction_id) {
             $tx = PaymentTransaction::find($order->payment_transaction_id);
             if ($tx && $tx->driver === 'xendit') {
-                $statusResult = app(\App\Services\Payment\Drivers\XenditPaymentDriver::class)
+                $statusResult = app(XenditPaymentDriver::class)
                     ->getPaymentStatus($tx->external_id);
                 $remoteStatus = strtoupper((string) ($statusResult['status'] ?? ''));
 

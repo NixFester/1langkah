@@ -27,6 +27,7 @@
     if ($isSiapAdminRoute) {
         $navItems = [
             ['id' => 'admin.siap.index', 'icon' => 'sparkles', 'label' => 'Manage SIAP', 'route' => 'admin.siap.index'],
+            ['id' => 'admin.siap.simulation-accounts.index', 'icon' => 'userPlus', 'label' => __('app.siap_sim_accounts_menu'), 'route' => 'admin.siap.simulation-accounts.index'],
             ['id' => 'admin.siap.simulate', 'icon' => 'target', 'label' => __('app.siap_simulate_menu'), 'route' => 'admin.siap.simulate'],
             ['id' => 'admin.siap.simulate-super-finger', 'icon' => 'qr', 'label' => __('app.siap_simulate_super_finger_menu'), 'route' => 'admin.siap.simulate-super-finger'],
         ];

@@ -59,6 +59,7 @@
                     ['id' => 'admin.events', 'icon' => 'calendar', 'label' => __('app.manage_events'), 'route' => 'admin.events'],
                     ['id' => 'admin.quizzes', 'icon' => 'quiz', 'label' => __('app.manage_quizzes'), 'route' => 'admin.quizzes'],
                     ['id' => 'admin.siap.index', 'icon' => 'sparkles', 'label' => 'Manage SIAP', 'route' => 'admin.siap.index', 'external' => true],
+                    ['id' => 'admin.simulation-accounts.index', 'icon' => 'userPlus', 'label' => __('app.siap_sim_accounts_menu'), 'route' => 'admin.simulation-accounts.index'],
                     ['id' => 'admin.options', 'icon' => 'settings', 'label' => __('app.settings'), 'route' => 'admin.options'],
                 ]
             ],
@@ -188,6 +189,7 @@
             ['id' => 'admin.events', 'icon' => 'calendar', 'label' => __('app.manage_events'), 'route' => 'admin.events'],
             ['id' => 'admin.quizzes', 'icon' => 'quiz', 'label' => __('app.manage_quizzes'), 'route' => 'admin.quizzes'],
             ['id' => 'admin.siap.index', 'icon' => 'sparkles', 'label' => 'Manage SIAP', 'route' => 'admin.siap.index', 'external' => true],
+            ['id' => 'admin.simulation-accounts.index', 'icon' => 'userPlus', 'label' => __('app.siap_sim_accounts_menu'), 'route' => 'admin.simulation-accounts.index'],
             ['id' => 'admin.options', 'icon' => 'settings', 'label' => __('app.settings'), 'route' => 'admin.options'],
             ['id' => 'back-to-app', 'icon' => 'arrowRight', 'label' => __('app.back_to_app'), 'route' => 'dashboard'],
         ];

@@ -12,6 +12,7 @@ use App\Models\Enrollment;
 use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\MentorSession;
+use App\Models\PaymentTransaction;
 use App\Models\SessionProgress;
 use App\Models\User;
 use App\Models\UserAchievement;
@@ -30,6 +31,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class PageController extends Controller
@@ -804,6 +806,8 @@ class PageController extends Controller
 
     public function pembayaran(?int $id = null): View
     {
+        $isPaymentBypassAccount = auth()->check() && auth()->user()->hasPaymentBypass();
+
         // Check if there's a pending mentor session from booking flow
         $pendingMentorSession = session('pending_mentor_session');
 
@@ -820,6 +824,7 @@ class PageController extends Controller
                     'subtitle' => 'Mentoring 1-on-1 via Google Meet / Zoom',
                 ],
                 'isEnrolled' => false,
+                'isPaymentBypassAccount' => $isPaymentBypassAccount,
             ]);
         }
 
@@ -841,6 +846,7 @@ class PageController extends Controller
                     'subtitle' => 'Akses event dan materi',
                 ],
                 'isEnrolled' => false,
+                'isPaymentBypassAccount' => $isPaymentBypassAccount,
             ]);
         }
 
@@ -871,6 +877,7 @@ class PageController extends Controller
         return view('pages.pembayaran', [
             'item' => $item,
             'isEnrolled' => $isEnrolled,
+            'isPaymentBypassAccount' => $isPaymentBypassAccount,
         ]);
     }
 
@@ -922,6 +929,35 @@ class PageController extends Controller
 
         // Get price from booking data
         $amount = (int) str_replace(['Rp ', '.', ','], '', $bookingData['price'] ?? 0);
+
+        if ($user->hasPaymentBypass()) {
+            PaymentTransaction::create([
+                'user_id' => $user->id,
+                'external_id' => 'SIM-BYPASS-MENTOR-'.strtoupper(Str::random(8)),
+                'payment_id' => 'PAY-'.strtoupper(Str::random(10)),
+                'driver' => 'qr_simulation_bypass',
+                'item_type' => MentorSession::class,
+                'item_id' => $bookingData['mentor_id'],
+                'amount' => 0,
+                'status' => 'PAID',
+                'item_name' => 'Sesi Mentoring',
+                'metadata' => ['bypass' => true],
+                'paid_at' => now(),
+            ]);
+
+            MentorSession::create([
+                'user_id' => $user->id,
+                'mentor_id' => $bookingData['mentor_id'],
+                'booked_date' => $bookingData['booked_date'],
+                'booked_time' => $bookingData['booked_time'],
+                'notes' => $bookingData['notes'] ?? null,
+                'status' => MentorSession::STATUS_PENDING,
+            ]);
+
+            session()->forget('pending_mentor_session');
+
+            return redirect()->route('my-sessions')->with('success', __('app.msg_success_sesi_mentoring_berhasil_dipesan_mentor_a'));
+        }
 
         // Create payment via PaymentService
         $paymentService = app(PaymentService::class);
@@ -1005,6 +1041,36 @@ class PageController extends Controller
 
         // Get price
         $amount = (int) str_replace(['Rp ', '.', ','], '', $registrationData['price'] ?? 0);
+
+        if ($user->hasPaymentBypass()) {
+            PaymentTransaction::create([
+                'user_id' => $user->id,
+                'external_id' => 'SIM-BYPASS-EVENT-'.strtoupper(Str::random(8)),
+                'payment_id' => 'PAY-'.strtoupper(Str::random(10)),
+                'driver' => 'qr_simulation_bypass',
+                'item_type' => Event::class,
+                'item_id' => $event->id,
+                'amount' => 0,
+                'status' => 'PAID',
+                'item_name' => 'Pendaftaran Event: '.$event->title,
+                'metadata' => ['bypass' => true],
+                'paid_at' => now(),
+            ]);
+
+            $ticketCode = 'EVT-'.strtoupper(uniqid()).'-'.date('Ymd');
+            EventRegistration::create([
+                'user_id' => $user->id,
+                'event_id' => $event->id,
+                'status' => 'registered',
+                'ticket_code' => $ticketCode,
+                'registered_at' => now(),
+            ]);
+
+            $event->increment('registered_count');
+            session()->forget('pending_event_registration');
+
+            return redirect()->route('detail-event', $event->id)->with('success', __('app.msg_success_berhasil_terdaftar_di_event'));
+        }
 
         // Create payment via PaymentService
         $paymentService = app(PaymentService::class);
@@ -1094,6 +1160,41 @@ class PageController extends Controller
 
         // Get amount
         $amount = (int) ($item['price_raw'] ?? $item['price'] ?? 0);
+
+        if ($user->hasPaymentBypass()) {
+            PaymentTransaction::create([
+                'user_id' => $user->id,
+                'external_id' => 'SIM-BYPASS-ENROLL-'.strtoupper(Str::random(8)),
+                'payment_id' => 'PAY-'.strtoupper(Str::random(10)),
+                'driver' => 'qr_simulation_bypass',
+                'item_type' => $purchasableType,
+                'item_id' => $itemId,
+                'amount' => 0,
+                'status' => 'PAID',
+                'item_name' => $item['title'],
+                'metadata' => ['bypass' => true, 'item_type' => $itemKind],
+                'paid_at' => now(),
+            ]);
+
+            Enrollment::create([
+                'user_id' => $user->id,
+                'purchasable_type' => $purchasableType,
+                'purchasable_id' => $itemId,
+                'status' => 'active',
+            ]);
+
+            UserActivityLog::create([
+                'user_id' => $user->id,
+                'action' => 'enrolled',
+                'loggable_type' => $purchasableType,
+                'loggable_id' => $itemId,
+            ]);
+
+            app(NotificationService::class)->enrolled($user->id, $item['title'], $itemKind, $itemId);
+
+            return redirect()->to($this->getEnrollmentRedirectUrl($itemKind, $itemId))
+                ->with('success', __('app.msg_registered_item', ['item' => $item['title']]));
+        }
 
         // Create payment via PaymentService
         $paymentService = app(PaymentService::class);

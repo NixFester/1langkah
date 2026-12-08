@@ -1954,4 +1954,5 @@ return [
     'siap_view_public' => 'Halaman Publik SIAP',
     'siap_portal_badge' => 'Portal SIAP',
     'siap_admin_portal_badge' => 'Admin SIAP',
+    'siap_sim_accounts_menu' => 'Pembuatan Akun Simulasi',
 ];

@@ -48,6 +48,10 @@ class QuizController extends Controller
      */
     private function hasPaidForQuiz($user, Quiz $quiz): bool
     {
+        if ($user && $user->hasPaymentBypass()) {
+            return true;
+        }
+
         if (session()->get("quiz_prepaid_{$quiz->id}_{$user->id}", false)) {
             return true;
         }
@@ -213,15 +217,16 @@ class QuizController extends Controller
     public function processCheckout(Request $request, Quiz $quiz): RedirectResponse
     {
         $user = Auth::user();
+        $isPaymentBypass = (bool) ($user && $user->hasPaymentBypass());
         $basePrice = (float) ($quiz->unlock_price ?: 30000);
         $code = strtoupper(trim((string) $request->input('promo_code')));
-        $paymentMethod = $request->input('payment_method', 'qris');
+        $paymentMethod = $isPaymentBypass ? 'qr_simulation_bypass' : $request->input('payment_method', 'qris');
         $attemptId = $request->input('attempt_id');
 
         $discount = 0;
         $appliedPromo = null;
 
-        if ($code !== '') {
+        if (! $isPaymentBypass && $code !== '') {
             $promo = PromoCode::whereRaw('UPPER(code) = ?', [$code])->first();
             if ($promo && $promo->isValid()) {
                 $discount = (int) round($promo->calculateDiscount($basePrice));
@@ -230,7 +235,7 @@ class QuizController extends Controller
             }
         }
 
-        $finalAmount = max(0, (int) $basePrice - $discount);
+        $finalAmount = $isPaymentBypass ? 0 : max(0, (int) $basePrice - $discount);
 
         $attempt = $attemptId
             ? TestAttempt::where('user_id', $user->id)->find($attemptId)
@@ -242,8 +247,9 @@ class QuizController extends Controller
             'attempt_id' => $attempt?->id,
             'payment_method' => $paymentMethod,
             'original_price' => (int) $basePrice,
-            'discount_amount' => $discount,
+            'discount_amount' => $isPaymentBypass ? (int) $basePrice : $discount,
             'promo_code' => $appliedPromo?->code,
+            'is_simulation_bypass' => $isPaymentBypass,
         ];
 
         // Use Xendit when configured and amount > 0
@@ -287,9 +293,9 @@ class QuizController extends Controller
 
         PaymentTransaction::create([
             'user_id' => $user->id,
-            'external_id' => ($finalAmount === 0 ? 'FREE-QUIZ-CHK-' : 'MOCK-QUIZ-CHK-').strtoupper(Str::random(8)),
+            'external_id' => ($isPaymentBypass ? 'SIM-BYPASS-QUIZ-' : ($finalAmount === 0 ? 'FREE-QUIZ-CHK-' : 'MOCK-QUIZ-CHK-')).strtoupper(Str::random(8)),
             'payment_id' => 'PAY-'.strtoupper(Str::random(10)),
-            'driver' => $finalAmount === 0 ? 'promo' : 'mock',
+            'driver' => $isPaymentBypass ? 'qr_simulation_bypass' : ($finalAmount === 0 ? 'promo' : 'mock'),
             'item_type' => $attempt ? TestAttempt::class : Quiz::class,
             'item_id' => $attempt ? $attempt->id : $quiz->id,
             'amount' => $finalAmount,

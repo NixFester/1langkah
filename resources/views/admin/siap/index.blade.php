@@ -36,6 +36,11 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2.5">
+                <a href="{{ route('admin.siap.simulation-accounts.index') }}"
+                   class="inline-flex items-center gap-2 rounded-xl bg-white text-[#b91c1c] hover:bg-red-50 px-4 py-2.5 text-xs sm:text-sm font-bold shadow-sm transition">
+                    <x-icon name="userPlus" class="w-4 h-4" />
+                    <span>{{ __('app.siap_sim_accounts_menu') }}</span>
+                </a>
                 <a href="{{ route('admin.siap.simulate-super-finger') }}"
                    class="inline-flex items-center gap-2 rounded-xl bg-amber-400 hover:bg-amber-300 px-4 py-2.5 text-xs sm:text-sm font-bold text-stone-900 shadow-sm transition">
                     <x-icon name="qr" class="w-4 h-4" />

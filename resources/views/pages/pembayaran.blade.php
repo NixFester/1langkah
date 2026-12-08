@@ -50,20 +50,36 @@
         <!-- Left Column -->
         <div style="flex: 1; min-width: 320px; display: flex; flex-direction: column; gap: 24px;">
             
-            <!-- Xendit Redirect Notice Card -->
-            <div class="bg-white border border-gray-100 shadow-sm" style="border-radius: 20px; padding: 28px;">
-                <div style="display: flex; align-items: flex-start; gap: 16px;">
-                    <div style="width: 48px; height: 48px; border-radius: 14px; background-color: #fef2f2; color: #cc0000; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
-                        <svg style="width: 24px; height: 24px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
-                    </div>
-                    <div>
-                        <h2 class="font-bold text-gray-900" style="font-size: 20px; margin-bottom: 8px;">Pembayaran via Xendit</h2>
-                        <p style="font-size: 14px; color: #4b5563; line-height: 1.6; margin: 0;">
-                            Anda akan dialihkan ke pembayaran Xendit untuk memilih metode pembayaran yang tersedia (QRIS, Virtual Account, E-Wallet, atau Kartu Kredit/Debit) dan menyelesaikan transaksi secara aman.
-                        </p>
+            <!-- Payment Notice Card -->
+            @if(! empty($isPaymentBypassAccount))
+                <div class="border border-emerald-200 shadow-sm" style="background-color: #ecfdf5; border-radius: 20px; padding: 28px;">
+                    <div style="display: flex; align-items: flex-start; gap: 16px;">
+                        <div style="width: 48px; height: 48px; border-radius: 14px; background-color: #d1fae5; color: #047857; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                            <svg style="width: 24px; height: 24px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+                        </div>
+                        <div>
+                            <h2 class="font-bold text-emerald-900" style="font-size: 20px; margin-bottom: 8px;">Mode Akun Simulasi · Bypass Pembayaran</h2>
+                            <p style="font-size: 14px; color: #065f46; line-height: 1.6; margin: 0;">
+                                Akun simulasi ini aktif dengan bypass pembayaran (Rp 0). Kursus, bootcamp, event, dan sesi mentoring akan langsung aktif tanpa melalui Xendit.
+                            </p>
+                        </div>
                     </div>
                 </div>
-            </div>
+            @else
+                <div class="bg-white border border-gray-100 shadow-sm" style="border-radius: 20px; padding: 28px;">
+                    <div style="display: flex; align-items: flex-start; gap: 16px;">
+                        <div style="width: 48px; height: 48px; border-radius: 14px; background-color: #fef2f2; color: #cc0000; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                            <svg style="width: 24px; height: 24px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+                        </div>
+                        <div>
+                            <h2 class="font-bold text-gray-900" style="font-size: 20px; margin-bottom: 8px;">Pembayaran via Xendit</h2>
+                            <p style="font-size: 14px; color: #4b5563; line-height: 1.6; margin: 0;">
+                                Anda akan dialihkan ke pembayaran Xendit untuk memilih metode pembayaran yang tersedia (QRIS, Virtual Account, E-Wallet, atau Kartu Kredit/Debit) dan menyelesaikan transaksi secara aman.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            @endif
 
             <!-- Kupon Card -->
             <div class="bg-white border border-gray-100 shadow-sm" style="border-radius: 20px; padding: 28px;">
@@ -117,7 +133,11 @@
                 <!-- Total -->
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 28px;">
                     <span style="font-size: 20px; font-weight: 800; color: #111827;">{{ __('app.total') }}</span>
-                    <span style="font-size: 22px; font-weight: 900; color: #cc0000;">{{ $price }}</span>
+                    @if(! empty($isPaymentBypassAccount))
+                        <span style="font-size: 20px; font-weight: 900; color: #059669;">Rp 0 (Bypass Simulasi)</span>
+                    @else
+                        <span style="font-size: 22px; font-weight: 900; color: #cc0000;">{{ $price }}</span>
+                    @endif
                 </div>
 
                 @if($isEnrolled)
@@ -144,17 +164,23 @@
                         <input type="hidden" name="item_id" value="{{ $itemId }}">
                         <input type="hidden" name="item_kind" value="{{ $itemKind }}">
                         <button type="submit"
-                                style="width: 100%; height: 52px; border-radius: 999px; background-color: #cc0000; color: white; font-weight: 700; font-size: 16px; border: none; cursor: pointer; transition: background-color 0.2s;"
-                                onmouseover="this.style.backgroundColor='#a30000'"
-                                onmouseout="this.style.backgroundColor='#cc0000'">
-                            @if(config('payment.driver') === 'xendit')
+                                style="width: 100%; height: 52px; border-radius: 999px; background-color: {{ ! empty($isPaymentBypassAccount) ? '#059669' : '#cc0000' }}; color: white; font-weight: 700; font-size: 16px; border: none; cursor: pointer; transition: background-color 0.2s;"
+                                onmouseover="this.style.backgroundColor='{{ ! empty($isPaymentBypassAccount) ? '#047857' : '#a30000' }}'"
+                                onmouseout="this.style.backgroundColor='{{ ! empty($isPaymentBypassAccount) ? '#059669' : '#cc0000' }}'">
+                            @if(! empty($isPaymentBypassAccount))
+                                Aktifkan Akses Gratis (Simulasi)
+                            @elseif(config('payment.driver') === 'xendit')
                                 {{ __('app.pay_now') }}
                             @else
                                 {{ __('app.pay_now_mock') }}
                             @endif
                         </button>
                     </form>
-                    @if(config('payment.driver') === 'xendit')
+                    @if(! empty($isPaymentBypassAccount))
+                        <p style="font-size: 12px; color: #059669; text-align: center; margin-top: 12px; font-weight: 600;">
+                            Mode akun simulasi aktif · akses langsung terbuka tanpa pembayaran.
+                        </p>
+                    @elseif(config('payment.driver') === 'xendit')
                         <p style="font-size: 12px; color: #9ca3af; text-align: center; margin-top: 12px;">
                             {{ __('app.secure_payment_via_xendit') }}
                         </p>
