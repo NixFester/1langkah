@@ -20,7 +20,6 @@ use Illuminate\Support\Facades\Route;
 
 // ── Progress API (auth required) ────────────────────────────────────────────
 Route::middleware('auth')->prefix('progress')->name('api.progress.')->group(function () {
-    Route::post('/chapter/{chapterId}', [ProgressController::class, 'markChapterWatched'])->name('chapter');
     Route::get('/course/{courseId}', [ProgressController::class, 'getCourseProgress'])->name('course');
     Route::post('/session/{sessionId}', [ProgressController::class, 'markSessionClicked'])->name('session.clicked');
     Route::post('/session/{sessionId}/complete', [ProgressController::class, 'markSessionCompleted'])->name('session.complete');
