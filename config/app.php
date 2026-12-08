@@ -54,9 +54,50 @@ return [
 
     'url' => env('APP_URL', 'http://localhost'),
 
-    'domain' => env('APP_DOMAIN') ?: parse_url((string) env('APP_URL', 'http://localhost'), PHP_URL_HOST),
+    'domain' => (static function (): ?string {
+        $normalize = static function (?string $value): ?string {
+            $trimmed = trim((string) $value);
+            if ($trimmed === '') {
+                return null;
+            }
+            $host = str_contains($trimmed, '://')
+                ? parse_url($trimmed, PHP_URL_HOST)
+                : parse_url('http://'.$trimmed, PHP_URL_HOST);
 
-    'siap_domain' => env('SIAP_DOMAIN'),
+            return $host ? strtolower(trim($host, '/')) : strtolower(trim($trimmed, '/'));
+        };
+
+        $explicitDomain = $normalize(env('APP_DOMAIN'));
+        if ($explicitDomain !== null) {
+            return $explicitDomain;
+        }
+
+        $appHost = $normalize((string) env('APP_URL', 'http://localhost'));
+        $siapHost = $normalize(env('SIAP_DOMAIN'));
+
+        if ($siapHost !== null && in_array($appHost, [null, 'localhost', '127.0.0.1'], true)) {
+            $labels = explode('.', $siapHost);
+            if (count($labels) >= 3) {
+                array_shift($labels);
+
+                return implode('.', $labels);
+            }
+        }
+
+        return $appHost;
+    })(),
+
+    'siap_domain' => (static function (): ?string {
+        $trimmed = trim((string) env('SIAP_DOMAIN', ''));
+        if ($trimmed === '') {
+            return null;
+        }
+        $host = str_contains($trimmed, '://')
+            ? parse_url($trimmed, PHP_URL_HOST)
+            : parse_url('http://'.$trimmed, PHP_URL_HOST);
+
+        return $host ? strtolower(trim($host, '/')) : strtolower(trim($trimmed, '/'));
+    })(),
 
     /*
     |--------------------------------------------------------------------------

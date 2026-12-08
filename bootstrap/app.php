@@ -6,6 +6,7 @@ use App\Http\Middleware\IsKeuangan;
 use App\Http\Middleware\IsMarketing;
 use App\Http\Middleware\IsMentor;
 use App\Http\Middleware\IsSuperadmin;
+use App\Http\Middleware\RedirectAlternateMainHost;
 use App\Http\Middleware\SetLocale;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -19,6 +20,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->prepend(RedirectAlternateMainHost::class);
+
         $middleware->web(append: [
             SetLocale::class,
             CleanupSiapSimulation::class,
