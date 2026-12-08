@@ -103,9 +103,29 @@ class SuperFingerApp {
         this.lastVideoTs = 0;
         this.lastDetectedTip = null;
         this.steadyFrames = 0;
+        this.holdStartAt = null;
+        this.lastCountdownSec = null;
+        this.missedHoldFrames = 0;
+        this.liveLaserTween = null;
+        this.isPreScanning = false;
+        this.audioCtx = null;
         this.isCapturing = false;
         this.currentMode = 'VIDEO';
         this.mobileInitialized = false;
+
+        this.i18n = {
+            stopCommand: 'BERHENTI',
+            holdStill: 'Tahan jarimu — memindai permukaan jari...',
+            capturing: 'Mengambil citra...',
+            promptAim: 'Arahkan jari ke kamera lalu tahan sebentar',
+            fingerLost: 'Jari terlepas — arahkan kembali jarimu untuk memindai',
+            scanningLabel: 'Memindai...',
+            captureBtn: 'Pindai Sekarang',
+            scanStep1: 'Memetakan kontur & lekukan permukaan jari...',
+            scanStep2: 'Mengekstrak titik nodal & kerapatan alur...',
+            scanStep3: 'Menyusun indikasi awal profil potensimu...',
+            ...(config.i18n || {}),
+        };
 
         this.els = {
             desktopGate: document.getElementById('sf-desktop-gate'),
@@ -134,10 +154,16 @@ class SuperFingerApp {
             cameraViewport: document.getElementById('sf-camera-viewport'),
             video: document.getElementById('sf-video'),
             hudCanvas: document.getElementById('sf-hud-canvas'),
+            liveLaserBar: document.getElementById('sf-live-laser-bar'),
             ovalGuide: document.getElementById('sf-oval-guide'),
             cameraStatusHint: document.getElementById('sf-camera-hint'),
             pillFinger: document.getElementById('sf-pill-finger'),
             pillReady: document.getElementById('sf-pill-ready'),
+            holdOverlay: document.getElementById('sf-hold-overlay'),
+            holdCommand: document.getElementById('sf-hold-command'),
+            holdCountdown: document.getElementById('sf-hold-countdown'),
+            holdSubtext: document.getElementById('sf-hold-subtext'),
+            shutterFlash: document.getElementById('sf-shutter-flash'),
             lockRingCircle: document.getElementById('sf-lock-ring-progress'),
             captureBtn: document.getElementById('sf-manual-capture-btn'),
             torchBtn: document.getElementById('sf-torch-btn'),
@@ -250,8 +276,8 @@ class SuperFingerApp {
         this.els.retryLoadBtn?.addEventListener('click', () => this.startEngineAndCamera());
 
         this.els.captureBtn?.addEventListener('click', () => {
-            if (!this.isCapturing) {
-                this.captureFromVideo(this.lastDetectedTip);
+            if (!this.isCapturing && !this.isPreScanning) {
+                this.runManualPreScan(this.lastDetectedTip);
             }
         });
 
@@ -394,9 +420,9 @@ class SuperFingerApp {
     async openCamera() {
         this.stopCamera();
         this.isCapturing = false;
-        this.steadyFrames = 0;
+        this.isPreScanning = false;
+        this.resetHoldState();
         this.lastDetectedTip = null;
-        this.setLockProgress(0);
         this.els.cameraPanel?.classList.remove('hidden');
         this.els.cameraViewport?.classList.remove('hidden');
         this.els.captureBtn?.classList.remove('hidden');
@@ -506,6 +532,8 @@ class SuperFingerApp {
     }
 
     stopCamera() {
+        this.resetHoldState();
+        this.isPreScanning = false;
         if (this.detectLoopId) {
             cancelAnimationFrame(this.detectLoopId);
             this.detectLoopId = null;
@@ -515,6 +543,156 @@ class SuperFingerApp {
             this.stream = null;
         }
         this.torchOn = false;
+    }
+
+    triggerTactile(type = 'tick') {
+        try {
+            if (navigator.vibrate) {
+                navigator.vibrate(type === 'capture' ? [35, 45, 60] : 22);
+            }
+        } catch {
+            // Ignore blocked vibration API
+        }
+
+        try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            if (!this.audioCtx) {
+                this.audioCtx = new AudioCtx();
+            }
+            if (this.audioCtx.state === 'suspended') {
+                this.audioCtx.resume().catch(() => {});
+            }
+
+            const osc = this.audioCtx.createOscillator();
+            const gain = this.audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.value = type === 'capture' ? 1040 : 760;
+            gain.gain.setValueAtTime(0.035, this.audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.0001, this.audioCtx.currentTime + 0.045);
+            osc.connect(gain);
+            gain.connect(this.audioCtx.destination);
+            osc.start();
+            osc.stop(this.audioCtx.currentTime + 0.05);
+        } catch {
+            // Audio feedback is strictly best-effort
+        }
+    }
+
+    startLiveLaser() {
+        const bar = this.els.liveLaserBar;
+        if (bar) {
+            bar.classList.remove('hidden');
+            this.liveLaserTween?.kill();
+            this.liveLaserTween = gsap.fromTo(
+                bar,
+                { top: '12%' },
+                { top: '84%', duration: 0.9, repeat: -1, yoyo: true, ease: 'sine.inOut' }
+            );
+        }
+
+        if (this.els.holdOverlay) {
+            this.els.holdOverlay.classList.remove('hidden');
+            this.els.holdOverlay.classList.add('flex');
+        }
+        if (this.els.holdCommand) {
+            this.els.holdCommand.textContent = this.i18n.stopCommand;
+        }
+        if (this.els.holdSubtext) {
+            this.els.holdSubtext.textContent = this.i18n.holdStill;
+        }
+    }
+
+    stopLiveLaser() {
+        this.liveLaserTween?.kill();
+        this.liveLaserTween = null;
+        this.els.liveLaserBar?.classList.add('hidden');
+        if (this.els.holdOverlay) {
+            this.els.holdOverlay.classList.add('hidden');
+            this.els.holdOverlay.classList.remove('flex');
+        }
+    }
+
+    resetHoldState() {
+        this.holdStartAt = null;
+        this.lastCountdownSec = null;
+        this.missedHoldFrames = 0;
+        this.steadyFrames = 0;
+        this.stopLiveLaser();
+        this.setLockProgress(0);
+        if (this.els.captureBtn) {
+            this.els.captureBtn.textContent = this.i18n.captureBtn;
+        }
+    }
+
+    triggerShutterFlash() {
+        const flash = this.els.shutterFlash;
+        if (!flash) return Promise.resolve();
+
+        return new Promise((resolve) => {
+            gsap.fromTo(
+                flash,
+                { opacity: 0.85 },
+                { opacity: 0, duration: 0.22, ease: 'power2.out', onComplete: resolve }
+            );
+        });
+    }
+
+    runManualPreScan(tip) {
+        if (this.isCapturing || this.isPreScanning) return;
+        this.isPreScanning = true;
+        this.holdStartAt = null;
+        this.lastCountdownSec = null;
+
+        const durationMs = 2000;
+        const startAt = performance.now();
+        this.startLiveLaser();
+        this.triggerTactile('tick');
+
+        if (this.els.captureBtn) {
+            this.els.captureBtn.disabled = true;
+            this.els.captureBtn.textContent = this.i18n.scanningLabel;
+        }
+        if (this.els.cameraStatusHint) {
+            this.els.cameraStatusHint.textContent = this.i18n.holdStill;
+        }
+
+        const tick = (now) => {
+            if (!this.isPreScanning || !this.stream || this.isCapturing) {
+                return;
+            }
+
+            const elapsed = now - startAt;
+            const progress = Math.min(1, elapsed / durationMs);
+            this.setLockProgress(progress);
+
+            const secLeft = Math.max(1, Math.ceil((durationMs - elapsed) / 1000));
+            if (secLeft !== this.lastCountdownSec) {
+                this.lastCountdownSec = secLeft;
+                if (this.els.holdCountdown) {
+                    this.els.holdCountdown.textContent = String(secLeft);
+                    gsap.fromTo(this.els.holdCountdown, { scale: 1.35 }, { scale: 1, duration: 0.28, ease: 'back.out(2)' });
+                }
+                this.triggerTactile('tick');
+            }
+
+            if (elapsed >= durationMs) {
+                this.isPreScanning = false;
+                if (this.els.holdSubtext) {
+                    this.els.holdSubtext.textContent = this.i18n.capturing;
+                }
+                this.stopLiveLaser();
+                this.triggerTactile('capture');
+                this.triggerShutterFlash().then(() => {
+                    this.captureFromVideo(tip || this.lastDetectedTip);
+                });
+                return;
+            }
+
+            requestAnimationFrame(tick);
+        };
+
+        requestAnimationFrame(tick);
     }
 
     mapLandmarkToViewport(lm) {
@@ -599,12 +777,14 @@ class SuperFingerApp {
         probeCanvas.height = 128;
         const probeCtx = probeCanvas.getContext('2d', { willReadFrequently: true });
 
+        const HOLD_DURATION_MS = 2800;
+
         const step = (now) => {
             if (this.isCapturing || !this.stream || !this.els.video) {
                 return;
             }
 
-            if (now - this.lastDetectAt >= 90 && this.els.video.readyState >= 2) {
+            if (!this.isPreScanning && now - this.lastDetectAt >= 90 && this.els.video.readyState >= 2) {
                 this.lastDetectAt = now;
 
                 let landmarks = null;
@@ -639,27 +819,59 @@ class SuperFingerApp {
                 this.drawLiveHud(landmarks, detectedTip, fingerDetected);
                 this.updateStatusPills(fingerDetected, fingerDetected);
 
-                if (fingerDetected) {
-                    this.steadyFrames += 1;
-                } else {
-                    this.steadyFrames = Math.max(0, this.steadyFrames - 1);
-                }
-
-                this.setLockProgress(Math.min(1, this.steadyFrames / 8));
-
                 if (this.els.captureBtn) {
                     this.els.captureBtn.disabled = !fingerDetected;
                 }
 
-                if (this.els.cameraStatusHint) {
-                    this.els.cameraStatusHint.textContent = fingerDetected
-                        ? 'Jari terdeteksi! Tahan sebentar atau tekan Pindai Sekarang'
-                        : 'Arahkan jari ke kamera lalu tekan Pindai Sekarang atau tunggu sebentar';
-                }
+                if (fingerDetected) {
+                    this.missedHoldFrames = 0;
 
-                if (this.steadyFrames >= 8) {
-                    this.captureFromVideo(detectedTip);
-                    return;
+                    if (this.holdStartAt === null) {
+                        this.holdStartAt = now;
+                        this.lastCountdownSec = null;
+                        this.startLiveLaser();
+                    }
+
+                    const elapsed = now - this.holdStartAt;
+                    const progress = Math.min(1, elapsed / HOLD_DURATION_MS);
+                    this.setLockProgress(progress);
+
+                    const secLeft = Math.max(1, Math.ceil((HOLD_DURATION_MS - elapsed) / 1000));
+                    if (secLeft !== this.lastCountdownSec) {
+                        this.lastCountdownSec = secLeft;
+                        if (this.els.holdCountdown) {
+                            this.els.holdCountdown.textContent = String(secLeft);
+                            gsap.fromTo(this.els.holdCountdown, { scale: 1.35 }, { scale: 1, duration: 0.28, ease: 'back.out(2)' });
+                        }
+                        this.triggerTactile('tick');
+                    }
+
+                    if (this.els.cameraStatusHint) {
+                        this.els.cameraStatusHint.textContent = `${this.i18n.stopCommand}! ${this.i18n.holdStill}`;
+                    }
+
+                    if (elapsed >= HOLD_DURATION_MS) {
+                        this.isCapturing = true;
+                        if (this.els.holdSubtext) {
+                            this.els.holdSubtext.textContent = this.i18n.capturing;
+                        }
+                        this.stopLiveLaser();
+                        this.triggerTactile('capture');
+                        this.triggerShutterFlash().then(() => {
+                            this.captureFromVideo(detectedTip);
+                        });
+                        return;
+                    }
+                } else if (this.holdStartAt !== null) {
+                    this.missedHoldFrames += 1;
+                    if (this.missedHoldFrames > 3) {
+                        this.resetHoldState();
+                        if (this.els.cameraStatusHint) {
+                            this.els.cameraStatusHint.textContent = this.i18n.fingerLost;
+                        }
+                    }
+                } else if (this.els.cameraStatusHint) {
+                    this.els.cameraStatusHint.textContent = this.i18n.promptAim;
                 }
             }
 
@@ -692,7 +904,10 @@ class SuperFingerApp {
     }
 
     captureFromVideo(detectedTip = null) {
-        if (!this.els.video || this.els.video.videoWidth === 0) return;
+        if (!this.els.video || this.els.video.videoWidth === 0) {
+            this.isCapturing = false;
+            return;
+        }
         this.isCapturing = true;
 
         const vw = this.els.video.videoWidth;
@@ -1076,7 +1291,7 @@ class SuperFingerApp {
             const progressObj = { pct: 0 };
 
             tl.call(() => {
-                if (stepLabel) stepLabel.textContent = 'Memetakan kontur & lekukan permukaan jari...';
+                if (stepLabel) stepLabel.textContent = this.i18n.scanStep1;
             })
                 .to(laser, { top: '92%', duration: 1.5, ease: 'power1.inOut' }, 0)
                 .to(overlay, { clipPath: 'inset(0% 0% 0% 0%)', duration: 1.5, ease: 'power1.inOut' }, 0)
@@ -1095,7 +1310,7 @@ class SuperFingerApp {
                     0
                 )
                 .call(() => {
-                    if (stepLabel) stepLabel.textContent = 'Mengekstrak titik nodal & kerapatan alur...';
+                    if (stepLabel) stepLabel.textContent = this.i18n.scanStep2;
                 })
                 .to(laser, { top: '10%', duration: 1.25, ease: 'power1.inOut' }, 1.5)
                 .to('.sf-node-dot', { scale: 1, opacity: 1, duration: 0.35, stagger: 0.05, ease: 'back.out(2)' }, 1.65)
@@ -1115,7 +1330,7 @@ class SuperFingerApp {
                     1.5
                 )
                 .call(() => {
-                    if (stepLabel) stepLabel.textContent = 'Menyusun indikasi Potensi Dasar Kecerdasan...';
+                    if (stepLabel) stepLabel.textContent = this.i18n.scanStep3;
                 })
                 .to(laser, { top: '90%', opacity: 0.35, duration: 1.25, ease: 'power2.out' }, 2.75)
                 .to(

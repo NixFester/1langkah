@@ -1,4 +1,4 @@
-@extends('layouts.app', ['activePage' => 'admin.siap.index'])
+@extends('layouts.siap', ['activePage' => 'admin.siap.index'])
 
 @section('title', 'Manage SIAP - Admin')
 @section('header_title', 'Manage SIAP')

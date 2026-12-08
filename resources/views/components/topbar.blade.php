@@ -1,3 +1,4 @@
+@props(['siapMode' => false])
 @php
     $authUser = auth()->user();
     $initials = $authUser ? strtoupper(substr($authUser->name, 0, 2)) : '';
@@ -14,14 +15,30 @@
     ];
     $roleLabel = $authUser ? ($roleLabels[$authUser->role] ?? ucfirst($authUser->role)) : 'User';
     $isStudent = $authUser && $authUser->role === 'student';
+    $isSiapAdminRoute = $siapMode && request()->routeIs('admin.siap.*');
+    $siapBackUrl = $isSiapAdminRoute
+        ? route('admin.dashboard')
+        : ($authUser ? $authUser->getDashboardRoute() : route('landing'));
+    $siapBackLabel = $isSiapAdminRoute
+        ? __('app.siap_back_to_1langkah_admin')
+        : __('app.siap_back_to_1langkah');
 @endphp
 
 <div class="topbar px-3 sm:px-8 flex items-center gap-3 sm:gap-6">
     <!-- Kiri -->
-    <div style="flex:1;display:flex;align-items:center;gap:16px;">
+    <div style="flex:1;display:flex;align-items:center;gap:12px;">
         <button @click="sidebarMobileOpen = true" class="lg:hidden text-gray-500 hover:text-gray-900 focus:outline-none flex items-center justify-center p-1.5 sm:p-1 -ml-1.5 sm:ml-0 rounded-md hover:bg-gray-100 transition-colors">
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
         </button>
+        @if($siapMode)
+            <span class="hidden sm:inline-flex items-center rounded-full bg-red-50 border border-red-200 px-2.5 py-0.5 text-[11px] font-bold text-[#cc0000]">
+                {{ $isSiapAdminRoute ? __('app.siap_admin_portal_badge') : 'SIAP' }}
+            </span>
+            <a href="{{ $siapBackUrl }}" class="inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3 py-1 text-xs font-semibold text-gray-700 hover:border-red-200 hover:bg-red-50 hover:text-[#cc0000] transition-colors">
+                <x-icon name="arrowLeft" style="width:14px;height:14px;" />
+                <span>{{ $siapBackLabel }}</span>
+            </a>
+        @endif
     </div>
 
     <!-- Tengah -->

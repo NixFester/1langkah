@@ -1,4 +1,4 @@
-@extends('layouts.app', ['activePage' => 'siap.results'])
+@extends('layouts.siap', ['activePage' => 'siap.results'])
 
 @section('title', 'Hasil Asesmen — SIAP 1Langkah')
 @section('header_title', 'Hasil Asesmen SIAP')

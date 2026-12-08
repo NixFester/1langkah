@@ -29,12 +29,12 @@ return Application::configure(basePath: dirname(__DIR__))
             'webhook/*',
         ]);
 
-        $middleware->redirectGuestsTo('/login');
+        $middleware->redirectGuestsTo(fn () => route('login'));
         // Redirect user based on role to their appropriate dashboard (matches role-flow-diagrams.md)
         $middleware->redirectUsersTo(function () {
             $user = auth()->user();
 
-            return $user?->getDashboardRoute() ?? '/dashboard';
+            return $user?->getDashboardRoute() ?? route('dashboard');
         });
 
         // Register Role-specific middleware aliases

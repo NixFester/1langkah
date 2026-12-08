@@ -1,4 +1,4 @@
-@extends('layouts.app', ['activePage' => 'siap.index'])
+@extends('layouts.siap', ['activePage' => 'siap.index'])
 
 @section('title', $assessment->title . ' — SIAP 1Langkah')
 @section('header_title', $assessment->title)

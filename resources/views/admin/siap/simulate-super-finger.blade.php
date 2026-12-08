@@ -1,4 +1,4 @@
-@extends('layouts.app', ['activePage' => 'admin.siap.simulate-super-finger'])
+@extends('layouts.siap', ['activePage' => 'admin.siap.simulate-super-finger'])
 
 @section('title', __('app.siap_simulate_super_finger_menu') . ' - Admin')
 @section('header_title', __('app.siap_simulate_super_finger_menu'))

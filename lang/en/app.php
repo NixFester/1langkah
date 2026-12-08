@@ -1949,4 +1949,9 @@ return [
     'siap_sf_sim_modal_point_privacy' => 'Finger photos are processed 100% locally in the browser and never uploaded to the server—only non-biometric visual metrics are stored for the session.',
     'siap_sf_sim_start_btn' => 'Start Super Finger Simulation',
     'siap_sf_sim_started_flash' => 'Super Finger simulation active! Temporary data will be deleted automatically when you exit.',
+    'siap_back_to_1langkah' => 'Back to 1Langkah',
+    'siap_back_to_1langkah_admin' => 'Back to 1Langkah Admin',
+    'siap_view_public' => 'SIAP Public Page',
+    'siap_portal_badge' => 'SIAP Portal',
+    'siap_admin_portal_badge' => 'SIAP Admin',
 ];

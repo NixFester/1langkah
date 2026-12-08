@@ -1,4 +1,4 @@
-@extends('layouts.app', ['activePage' => 'admin.siap.simulate'])
+@extends('layouts.siap', ['activePage' => 'admin.siap.simulate'])
 
 @section('title', __('app.siap_simulate_menu') . ' - Admin')
 @section('header_title', __('app.siap_simulate_menu'))

@@ -1,4 +1,4 @@
-@extends('layouts.app', ['activePage' => 'siap.index'])
+@extends('layouts.siap', ['activePage' => 'siap.super-finger'])
 
 @section('title', 'Super Finger — SIAP 1Langkah')
 @section('header_title', 'Super Finger')

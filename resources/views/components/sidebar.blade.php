@@ -58,9 +58,7 @@
                     ['id' => 'admin.bootcamps', 'icon' => 'award', 'label' => __('app.manage_bootcamps'), 'route' => 'admin.bootcamps'],
                     ['id' => 'admin.events', 'icon' => 'calendar', 'label' => __('app.manage_events'), 'route' => 'admin.events'],
                     ['id' => 'admin.quizzes', 'icon' => 'quiz', 'label' => __('app.manage_quizzes'), 'route' => 'admin.quizzes'],
-                    ['id' => 'admin.siap.index', 'icon' => 'sparkles', 'label' => 'Manage SIAP', 'route' => 'admin.siap.index'],
-                    ['id' => 'admin.siap.simulate', 'icon' => 'target', 'label' => __('app.siap_simulate_menu'), 'route' => 'admin.siap.simulate'],
-                    ['id' => 'admin.siap.simulate-super-finger', 'icon' => 'qr', 'label' => __('app.siap_simulate_super_finger_menu'), 'route' => 'admin.siap.simulate-super-finger'],
+                    ['id' => 'admin.siap.index', 'icon' => 'sparkles', 'label' => 'Manage SIAP', 'route' => 'admin.siap.index', 'external' => true],
                     ['id' => 'admin.options', 'icon' => 'settings', 'label' => __('app.settings'), 'route' => 'admin.options'],
                 ]
             ],
@@ -121,6 +119,7 @@
             ['id' => 'superadmin.users', 'icon' => 'users', 'label' => __('app.manage_users'), 'route' => 'superadmin.users'],
             ['id' => 'superadmin.audit-logs', 'icon' => 'shield', 'label' => __('app.audit_log'), 'route' => 'superadmin.audit-logs'],
             ['id' => 'superadmin.system-stats', 'icon' => 'barChart', 'label' => __('app.system_stats'), 'route' => 'superadmin.system-stats'],
+            ['id' => 'siap', 'icon' => 'sparkles', 'label' => 'SIAP', 'route' => 'siap.index', 'external' => true],
             ['id' => 'back-to-app', 'icon' => 'arrowRight', 'label' => __('app.back_to_app'), 'route' => 'dashboard'],
         ];
     }
@@ -131,6 +130,7 @@
             ['id' => 'keuangan.verifications', 'icon' => 'creditCard', 'label' => __('app.payment_verification'), 'route' => 'keuangan.verifications'],
             ['id' => 'keuangan.enrollments', 'icon' => 'users', 'label' => __('app.enrollments'), 'route' => 'keuangan.enrollments'],
             ['id' => 'keuangan.reports', 'icon' => 'barChart', 'label' => __('app.revenue_report'), 'route' => 'keuangan.reports'],
+            ['id' => 'siap', 'icon' => 'sparkles', 'label' => 'SIAP', 'route' => 'siap.index', 'external' => true],
             ['id' => 'back-to-app', 'icon' => 'arrowRight', 'label' => __('app.back_to_app'), 'route' => 'dashboard'],
         ];
     }
@@ -140,6 +140,7 @@
             ['id' => 'marketing.dashboard', 'icon' => 'grid', 'label' => __('app.dashboard'), 'route' => 'marketing.dashboard'],
             ['id' => 'marketing.promo-codes', 'icon' => 'award', 'label' => __('app.promo_codes'), 'route' => 'marketing.promo-codes'],
             ['id' => 'marketing.analytics', 'icon' => 'barChart', 'label' => __('app.analytics'), 'route' => 'marketing.analytics'],
+            ['id' => 'siap', 'icon' => 'sparkles', 'label' => 'SIAP', 'route' => 'siap.index', 'external' => true],
             ['id' => 'back-to-app', 'icon' => 'arrowRight', 'label' => __('app.back_to_app'), 'route' => 'dashboard'],
         ];
     }
@@ -169,6 +170,7 @@
                 ['id' => 'mentor.events', 'icon' => 'calendar', 'label' => __('app.my_events'), 'route' => 'mentor.events'],
                 ['id' => 'mentor.students', 'icon' => 'users', 'label' => __('app.my_students'), 'route' => 'mentor.students'],
                 ['id' => 'mentor.feedback', 'icon' => 'starEmpty', 'label' => __('app.feedback_rating'), 'route' => 'mentor.feedback'],
+                ['id' => 'siap', 'icon' => 'sparkles', 'label' => 'SIAP', 'route' => 'siap.index', 'external' => true],
                 ['id' => 'back-to-app', 'icon' => 'arrowRight', 'label' => __('app.back_to_app'), 'route' => 'dashboard'],
             ];
         }
@@ -185,9 +187,7 @@
             ['id' => 'admin.content.events.pending', 'icon' => 'clock', 'label' => __('app.pending_events'), 'route' => 'admin.content.events.pending'],
             ['id' => 'admin.events', 'icon' => 'calendar', 'label' => __('app.manage_events'), 'route' => 'admin.events'],
             ['id' => 'admin.quizzes', 'icon' => 'quiz', 'label' => __('app.manage_quizzes'), 'route' => 'admin.quizzes'],
-            ['id' => 'admin.siap.index', 'icon' => 'sparkles', 'label' => 'Manage SIAP', 'route' => 'admin.siap.index'],
-            ['id' => 'admin.siap.simulate', 'icon' => 'target', 'label' => __('app.siap_simulate_menu'), 'route' => 'admin.siap.simulate'],
-            ['id' => 'admin.siap.simulate-super-finger', 'icon' => 'qr', 'label' => __('app.siap_simulate_super_finger_menu'), 'route' => 'admin.siap.simulate-super-finger'],
+            ['id' => 'admin.siap.index', 'icon' => 'sparkles', 'label' => 'Manage SIAP', 'route' => 'admin.siap.index', 'external' => true],
             ['id' => 'admin.options', 'icon' => 'settings', 'label' => __('app.settings'), 'route' => 'admin.options'],
             ['id' => 'back-to-app', 'icon' => 'arrowRight', 'label' => __('app.back_to_app'), 'route' => 'dashboard'],
         ];
@@ -222,11 +222,8 @@
             'id' => 'siap',
             'icon' => 'sparkles',
             'label' => 'SIAP',
-            'subItems' => [
-                ['id' => 'siap.index', 'icon' => 'sparkles', 'label' => 'Asesmen', 'route' => 'siap.index'],
-                ['id' => 'siap.results', 'icon' => 'barChart', 'label' => 'Hasil Asesmen', 'route' => 'siap.results'],
-                ['id' => 'siap.certificates', 'icon' => 'award', 'label' => 'Sertifikat Asesmen', 'route' => 'siap.certificates'],
-            ],
+            'route' => 'siap.index',
+            'external' => true,
         ];
 
         if ($isAuth) {
@@ -333,6 +330,9 @@
                                        style="padding: 8px 14px; border-radius: 9999px; margin-bottom: 0; {{ $isItemActive ? 'background-color: #ffe4e6; color: #cc0000; font-weight: 600;' : 'color: inherit;' }}">
                                         <x-icon :name="$item['icon']" style="width:15px;height:15px; {{ $isItemActive ? 'color: #cc0000;' : '' }}" />
                                         <span style="font-size: 13px;">{{ $item['label'] }}</span>
+                                        @if(!empty($item['external']))
+                                            <x-icon name="externalLink" class="ml-auto text-gray-400" style="width:12px;height:12px;" />
+                                        @endif
                                     </a>
                                 @endforeach
                             </div>
@@ -340,8 +340,13 @@
                     </div>
                 @endforeach
 
-                {{-- Back to App --}}
+                {{-- SIAP & Back to App --}}
                 <div class="nav-section" style="padding: 0 12px; margin-top: 16px;">
+                    <a href="{{ route('siap.index') }}" class="nav-item" style="margin-bottom: 2px;">
+                        <x-icon name="sparkles" />
+                        <span class="sidebar-text" style="font-size: 14px; font-weight: 500;">SIAP</span>
+                        <x-icon name="externalLink" class="sidebar-text ml-auto text-gray-400" style="width:13px;height:13px;" />
+                    </a>
                     <a href="{{ route('dashboard') }}" class="nav-item" style="margin-bottom: 2px;">
                         <x-icon name="arrowRight" />
                         <span class="sidebar-text" style="font-size: 14px; font-weight: 500;">{{ __('app.back_to_app') }}</span>
@@ -416,6 +421,9 @@
                     <a href="{{ $linkHref }}" class="nav-item {{ $isActive ? 'active' : '' }}" style="margin-bottom: 2px;">
                         <x-icon :name="$item['icon']" />
                         <span class="sidebar-text" style="font-size: 14px; font-weight: 500;">{{ $item['label'] }}</span>
+                        @if(!empty($item['external']))
+                            <x-icon name="externalLink" class="sidebar-text ml-auto text-gray-400" style="width:13px;height:13px;" />
+                        @endif
                     </a>
                 </div>
             @endif

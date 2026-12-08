@@ -1949,4 +1949,9 @@ return [
     'siap_sf_sim_modal_point_privacy' => 'Foto jari diproses 100% di browser dan tidak pernah diunggah ke server—hanya metrik visual non-biometrik yang disimpan selama sesi simulasi.',
     'siap_sf_sim_start_btn' => 'Mulai Simulasi Super Finger',
     'siap_sf_sim_started_flash' => 'Simulasi Super Finger aktif! Data sementara akan dihapus otomatis saat Anda keluar dari simulasi.',
+    'siap_back_to_1langkah' => 'Kembali ke 1Langkah',
+    'siap_back_to_1langkah_admin' => 'Kembali ke Admin 1Langkah',
+    'siap_view_public' => 'Halaman Publik SIAP',
+    'siap_portal_badge' => 'Portal SIAP',
+    'siap_admin_portal_badge' => 'Admin SIAP',
 ];

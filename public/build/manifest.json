@@ -1,6 +1,6 @@
 {
   "resources/css/app.css": {
-    "file": "assets/app-CHeNmYbJ.css",
+    "file": "assets/app-DlNEeBgA.css",
     "src": "resources/css/app.css",
     "isEntry": true,
     "name": "app",
@@ -15,7 +15,7 @@
     "isEntry": true
   },
   "resources/js/super-finger.js": {
-    "file": "assets/super-finger-DipvbpFA.js",
+    "file": "assets/super-finger-DyHi5Omp.js",
     "name": "super-finger",
     "src": "resources/js/super-finger.js",
     "isEntry": true

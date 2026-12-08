@@ -237,6 +237,11 @@ class PageController extends Controller
             session(['locale' => $locale]);
         }
 
+        $siapDomain = trim((string) config('app.siap_domain', ''));
+        if ($siapDomain !== '' && strcasecmp($request->getHost(), $siapDomain) === 0) {
+            return redirect()->route('siap.index');
+        }
+
         return redirect()->route('landing');
     }
 

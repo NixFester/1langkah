@@ -1,4 +1,4 @@
-@extends('layouts.app', ['activePage' => 'siap.index'])
+@extends('layouts.siap', ['activePage' => 'siap.index'])
 
 @section('title', 'Pembayaran Berhasil — SIAP 1Langkah')
 @section('header_title', 'Pembayaran Berhasil')

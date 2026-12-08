@@ -1,4 +1,4 @@
-@extends('layouts.app', ['activePage' => 'siap.certificates'])
+@extends('layouts.siap', ['activePage' => 'siap.certificates'])
 
 @section('title', 'Sertifikat Asesmen — SIAP 1Langkah')
 @section('header_title', 'Sertifikat Asesmen SIAP')

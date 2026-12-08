@@ -1,10 +1,26 @@
-@extends('layouts.app', ['activePage' => 'siap.index'])
+@extends('layouts.siap', ['activePage' => 'siap.super-finger'])
 
 @section('title', 'Pemindai Super Finger — SIAP 1Langkah')
 @section('header_title', 'Pemindai Super Finger')
 
 @section('content')
 @php
+    $isEn = app()->getLocale() === 'en';
+    $sfI18n = [
+        'stopCommand' => $isEn ? 'STOP' : 'BERHENTI',
+        'holdStill' => $isEn ? 'Hold still — scanning finger surface...' : 'Tahan jarimu — memindai permukaan jari...',
+        'capturing' => $isEn ? 'Capturing...' : 'Mengambil citra...',
+        'promptAim' => $isEn ? 'Point your finger at the camera, then hold still' : 'Arahkan jari ke kamera lalu tahan sebentar',
+        'fingerLost' => $isEn ? 'Finger moved away — place your finger back to scan' : 'Jari terlepas — arahkan kembali jarimu untuk memindai',
+        'scanningLabel' => $isEn ? 'Scanning...' : 'Memindai...',
+        'captureBtn' => $isEn ? 'Scan Now' : 'Pindai Sekarang',
+        'pillFinger' => $isEn ? 'Finger Detected' : 'Jari Terdeteksi',
+        'pillReady' => $isEn ? 'Hold Still' : 'Tahan Posisi',
+        'scanStep1' => $isEn ? 'Mapping finger surface contours...' : 'Memetakan kontur & lekukan permukaan jari...',
+        'scanStep2' => $isEn ? 'Extracting nodal points & ridge density...' : 'Mengekstrak titik nodal & kerapatan alur...',
+        'scanStep3' => $isEn ? 'Compiling initial profile indication...' : 'Menyusun indikasi awal profil potensimu...',
+    ];
+
     $scannerConfig = [
         'mobileScanUrl' => $mobileScanUrl,
         'saveScanUrl' => $saveScanUrl,
@@ -13,6 +29,8 @@
         'isLocalDev' => ! empty($isLocalDev),
         'allowTestBypass' => ! empty($canUseTestBypass),
         'needsBirthDate' => ! empty($needsBirthDate),
+        'locale' => app()->getLocale(),
+        'i18n' => $sfI18n,
         'vendorPaths' => [
             'handModel' => asset('vendor/mediapipe/hand_landmarker.task'),
             'mediapipeWasmDir' => asset('vendor/mediapipe/wasm'),
@@ -223,6 +241,9 @@
                 <video id="sf-video" playsinline autoplay muted class="h-full w-full object-cover"></video>
                 <canvas id="sf-hud-canvas" class="pointer-events-none absolute inset-0 h-full w-full"></canvas>
 
+                <!-- Live Pre-Capture Scanning Laser -->
+                <div id="sf-live-laser-bar" class="pointer-events-none absolute inset-x-4 top-6 hidden h-1 rounded-full bg-cyan-300 shadow-[0_0_20px_5px_rgba(56,239,245,0.9)]"></div>
+
                 <!-- Biometric Oval Overlay -->
                 <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
                     <svg viewBox="0 0 260 320" class="h-[78%] w-[78%]">
@@ -234,15 +255,30 @@
                 <!-- Live Status Pills -->
                 <div class="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap justify-center gap-1.5">
                     <span id="sf-pill-finger" class="rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-stone-300 transition">
-                        Jari Terdeteksi
+                        {{ $sfI18n['pillFinger'] }}
                     </span>
                     <span id="sf-pill-ready" class="rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-stone-300 transition">
-                        Siap Pindai
+                        {{ $sfI18n['pillReady'] }}
                     </span>
                 </div>
 
+                <!-- Pre-Capture STOP / BERHENTI Command & Countdown -->
+                <div id="sf-hold-overlay" class="pointer-events-none absolute inset-x-4 top-14 hidden flex-col items-center text-center">
+                    <div class="inline-flex items-center gap-2.5 rounded-2xl border border-cyan-400/60 bg-black/75 px-4 py-2 shadow-lg backdrop-blur-sm">
+                        <span class="h-2.5 w-2.5 animate-ping rounded-full bg-emerald-400"></span>
+                        <span id="sf-hold-command" class="font-display text-lg font-extrabold tracking-widest text-emerald-300">{{ $sfI18n['stopCommand'] }}</span>
+                        <span id="sf-hold-countdown" class="flex h-7 w-7 items-center justify-center rounded-full bg-cyan-400/20 font-display text-base font-bold tabular-nums text-cyan-200">3</span>
+                    </div>
+                    <p id="sf-hold-subtext" class="mt-1.5 rounded-lg bg-black/65 px-2.5 py-1 text-[11px] font-medium text-cyan-100 backdrop-blur-sm">
+                        {{ $sfI18n['holdStill'] }}
+                    </p>
+                </div>
+
+                <!-- Shutter Flash Feedback -->
+                <div id="sf-shutter-flash" class="pointer-events-none absolute inset-0 bg-white opacity-0"></div>
+
                 <div class="pointer-events-none absolute inset-x-4 bottom-4 rounded-xl bg-black/65 px-3 py-2 text-center text-xs text-slate-200 backdrop-blur-sm">
-                    <span id="sf-camera-hint">Arahkan jari ke kamera lalu tekan Pindai Sekarang atau tunggu sebentar</span>
+                    <span id="sf-camera-hint">{{ $sfI18n['promptAim'] }}</span>
                 </div>
             </div>
 
@@ -253,7 +289,7 @@
             <div class="mt-4 flex flex-wrap items-center justify-center gap-3">
                 <button type="button" id="sf-manual-capture-btn" disabled
                     class="min-h-12 flex-1 cursor-pointer rounded-xl bg-[#E50000] px-5 py-3 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-45">
-                    Pindai Sekarang
+                    {{ $sfI18n['captureBtn'] }}
                 </button>
                 <label id="sf-file-fallback-label" for="sf-file-fallback"
                     class="inline-flex min-h-12 cursor-pointer items-center justify-center rounded-xl border border-white/20 bg-white/10 px-4 py-3 text-xs font-semibold text-white hover:bg-white/20">
