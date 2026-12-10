@@ -13,12 +13,16 @@ class SiapAttempt extends Model
     use HasFactory;
 
     public const STATUS_IN_PROGRESS = 'in_progress';
+
     public const STATUS_COMPLETED = 'completed';
 
     protected $fillable = [
         'user_id',
         'guest_token',
         'siap_assessment_id',
+        'siap_partner_id',
+        'siap_participant_id',
+        'siap_session_id',
         'status',
         'participant_name',
         'google_email',
@@ -30,6 +34,8 @@ class SiapAttempt extends Model
         'scores',
         'dominant_profile',
         'is_full_unlocked',
+        'is_shared_with_participant',
+        'shared_at',
         'unlocked_at',
         'payment_amount',
         'time_spent_seconds',
@@ -47,6 +53,8 @@ class SiapAttempt extends Model
             'scores' => 'array',
             'dominant_profile' => 'array',
             'is_full_unlocked' => 'boolean',
+            'is_shared_with_participant' => 'boolean',
+            'shared_at' => 'datetime',
             'unlocked_at' => 'datetime',
             'payment_amount' => 'integer',
             'time_spent_seconds' => 'integer',
@@ -65,6 +73,21 @@ class SiapAttempt extends Model
     public function assessment(): BelongsTo
     {
         return $this->belongsTo(SiapAssessment::class, 'siap_assessment_id');
+    }
+
+    public function partner(): BelongsTo
+    {
+        return $this->belongsTo(SiapPartner::class, 'siap_partner_id');
+    }
+
+    public function participant(): BelongsTo
+    {
+        return $this->belongsTo(SiapParticipant::class, 'siap_participant_id');
+    }
+
+    public function session(): BelongsTo
+    {
+        return $this->belongsTo(SiapSession::class, 'siap_session_id');
     }
 
     public function orders(): HasMany

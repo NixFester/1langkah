@@ -13,10 +13,15 @@ use App\Models\MentorSession;
 use App\Models\PaymentTransaction;
 use App\Models\Quiz;
 use App\Models\SiapOrder;
+use App\Models\SiapPackage;
+use App\Models\SiapPartner;
+use App\Models\SiapTokenTransaction;
 use App\Models\TestAttempt;
 use App\Models\UserActivityLog;
 use App\Services\NotificationService;
 use App\Services\Payment\PaymentService;
+use App\Services\Siap\SiapEntitlementService;
+use App\Services\Siap\SiapWalletService;
 use App\Services\SiapAssessmentService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -160,6 +165,20 @@ class XenditWebhookController extends Controller
             } else {
                 Log::error('Xendit webhook: SiapOrder not found', ['order_id' => $itemId]);
             }
+
+            return;
+        }
+
+        // Handle SIAP B2B Partner Token Purchase
+        if ($itemType === 'siap_partner_token') {
+            $this->processSiapPartnerTokenPurchase($transaction);
+
+            return;
+        }
+
+        // Handle SIAP B2B Partner 1-Year Package Purchase
+        if ($itemType === 'siap_partner_package') {
+            $this->processSiapPartnerPackagePurchase($transaction);
 
             return;
         }
@@ -345,6 +364,70 @@ class XenditWebhookController extends Controller
             'quiz_id' => $quizId,
             'attempt_id' => $attemptId,
         ]);
+    }
+
+    private function processSiapPartnerTokenPurchase(PaymentTransaction $transaction): void
+    {
+        if (SiapTokenTransaction::where('payment_transaction_id', $transaction->id)->exists()) {
+            return;
+        }
+
+        $metadata = $transaction->metadata ?? [];
+        $partnerId = (int) ($metadata['siap_partner_id'] ?? $transaction->item_id);
+        $tokenQty = (int) ($metadata['token_quantity'] ?? 0);
+        $unitPrice = (int) ($metadata['unit_price_idr'] ?? 10000);
+
+        $partner = SiapPartner::find($partnerId);
+        if (! $partner || $tokenQty <= 0) {
+            Log::error('Xendit webhook: Invalid SIAP partner token purchase metadata', [
+                'transaction_id' => $transaction->id,
+                'partner_id' => $partnerId,
+                'token_quantity' => $tokenQty,
+            ]);
+
+            return;
+        }
+
+        app(SiapWalletService::class)->creditTokens(
+            $partner,
+            $tokenQty,
+            SiapTokenTransaction::TYPE_PURCHASE,
+            [
+                'unit_price_idr' => $unitPrice,
+                'total_price_idr' => $transaction->amount,
+                'payment_transaction_id' => $transaction->id,
+                'created_by' => $transaction->user_id,
+                'notes' => "Pembelian {$tokenQty} token via Xendit",
+            ]
+        );
+    }
+
+    private function processSiapPartnerPackagePurchase(PaymentTransaction $transaction): void
+    {
+        $metadata = $transaction->metadata ?? [];
+        $partnerId = (int) ($metadata['siap_partner_id'] ?? 0);
+        $packageId = (int) ($metadata['siap_package_id'] ?? $transaction->item_id);
+
+        $partner = SiapPartner::find($partnerId);
+        $package = SiapPackage::find($packageId);
+
+        if (! $partner || ! $package) {
+            Log::error('Xendit webhook: Invalid SIAP partner package purchase metadata', [
+                'transaction_id' => $transaction->id,
+                'partner_id' => $partnerId,
+                'package_id' => $packageId,
+            ]);
+
+            return;
+        }
+
+        app(SiapEntitlementService::class)->activateSubscription(
+            $partner,
+            $package,
+            $transaction,
+            $transaction->user,
+            "Aktivasi paket {$package->name} via Xendit"
+        );
     }
 
     /**

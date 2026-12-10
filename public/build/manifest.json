@@ -4,12 +4,21 @@
     "name": "browser"
   },
   "resources/css/app.css": {
-    "file": "assets/app-Drzl8lQG.css",
+    "file": "assets/app-Cg3cHS3G.css",
     "src": "resources/css/app.css",
     "isEntry": true,
     "name": "app",
     "names": [
       "app.css"
+    ]
+  },
+  "resources/css/siap-v2.css": {
+    "file": "assets/siap-v2-DdeMMpZ2.css",
+    "src": "resources/css/siap-v2.css",
+    "isEntry": true,
+    "name": "siap-v2",
+    "names": [
+      "siap-v2.css"
     ]
   },
   "resources/js/app.js": {

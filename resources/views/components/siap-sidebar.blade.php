@@ -112,6 +112,17 @@
                     <x-icon name="settings" />
                     <span class="sidebar-text" style="font-size: 14px; font-weight: 500;">Manage SIAP</span>
                 </a>
+                <a href="{{ route('admin.siap.pusat.dashboard') }}" class="nav-item" style="margin-bottom: 2px;">
+                    <x-icon name="grid" />
+                    <span class="sidebar-text" style="font-size: 14px; font-weight: 500;">SIAP v2.1 Pusat</span>
+                </a>
+            @endif
+
+            @if(!$isSiapAdminRoute)
+                <a href="{{ route('siap.portal.login') }}" class="nav-item" style="margin-bottom: 2px;">
+                    <x-icon name="user" />
+                    <span class="sidebar-text" style="font-size: 14px; font-weight: 500;">Portal Mitra &amp; Peserta</span>
+                </a>
             @endif
         </div>
 

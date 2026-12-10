@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\GlobalQuizController;
 use App\Http\Controllers\Admin\OptionController;
 use App\Http\Controllers\Admin\PictureController;
 use App\Http\Controllers\Admin\SiapAdminController;
+use App\Http\Controllers\Admin\SiapPusatController;
 use App\Http\Controllers\Admin\SiapSimulationAccountController;
 use App\Http\Controllers\Admin\SiapSimulationController;
 use App\Http\Controllers\Api\LeaderboardController;
@@ -29,6 +30,9 @@ use App\Http\Controllers\Pages\PageController;
 use App\Http\Controllers\Pages\PortfolioController;
 use App\Http\Controllers\Pages\QrController;
 use App\Http\Controllers\QuizController;
+use App\Http\Controllers\Siap\SiapParticipantPortalController;
+use App\Http\Controllers\Siap\SiapPartnerController;
+use App\Http\Controllers\Siap\SiapPortalAuthController;
 use App\Http\Controllers\Student\SiapController;
 use App\Http\Controllers\Student\SiapQrLoginController;
 use App\Http\Controllers\Superadmin\DashboardController;
@@ -68,6 +72,59 @@ $registerSiapPublicRoutes = function (): void {
     Route::get('/qr-login/{token}', SiapQrLoginController::class)
         ->middleware('throttle:30,1')
         ->name('qr-login');
+
+    // ── SIAP v2.1 B2B2C Unified Portal, Partner & Participant Routes ──────────
+    Route::get('/masuk', [SiapPortalAuthController::class, 'showLogin'])->name('portal.login');
+    Route::post('/masuk/login', [SiapPortalAuthController::class, 'loginAccount'])
+        ->middleware('throttle:20,1')
+        ->name('portal.login.submit');
+    Route::post('/masuk/peserta', [SiapPortalAuthController::class, 'loginParticipant'])
+        ->middleware('throttle:30,1')
+        ->name('portal.participant.login');
+    Route::post('/masuk/logout', [SiapPortalAuthController::class, 'logout'])->name('portal.logout');
+
+    Route::prefix('mitra')
+        ->name('partner.')
+        ->middleware(['auth', 'siap.partner'])
+        ->group(function (): void {
+            Route::get('/dashboard', [SiapPartnerController::class, 'dashboard'])->name('dashboard');
+            Route::get('/jaringan', [SiapPartnerController::class, 'network'])->name('network');
+            Route::post('/jaringan', [SiapPartnerController::class, 'storeChildPartner'])->name('network.store');
+            Route::post('/jaringan/transfer', [SiapPartnerController::class, 'transferTokens'])->name('network.transfer');
+
+            Route::get('/peserta', [SiapPartnerController::class, 'participants'])->name('participants');
+            Route::post('/peserta', [SiapPartnerController::class, 'storeParticipant'])->name('participants.store');
+            Route::post('/peserta/{participant}/kirim-ulang', [SiapPartnerController::class, 'resendActivationCode'])->name('participants.resend');
+
+            Route::get('/katalog', [SiapPartnerController::class, 'catalog'])->name('catalog');
+            Route::get('/katalog/{assessment}', [SiapPartnerController::class, 'catalogDetail'])->name('catalog.detail');
+
+            Route::get('/sesi', [SiapPartnerController::class, 'sessions'])->name('sessions');
+            Route::get('/sesi/buat', [SiapPartnerController::class, 'createSession'])->name('sessions.create');
+            Route::post('/sesi', [SiapPartnerController::class, 'storeSession'])->name('sessions.store');
+            Route::get('/sesi/{session}', [SiapPartnerController::class, 'sessionDetail'])->name('sessions.show');
+
+            Route::get('/laporan', [SiapPartnerController::class, 'reports'])->name('reports');
+            Route::get('/laporan/{attempt}', [SiapPartnerController::class, 'reportDetail'])->name('reports.show');
+            Route::post('/laporan/{attempt}/bagikan', [SiapPartnerController::class, 'toggleShareReport'])->name('reports.share');
+
+            Route::get('/dompet', [SiapPartnerController::class, 'wallet'])->name('wallet');
+            Route::post('/dompet/beli-token', [SiapPartnerController::class, 'purchaseTokens'])->name('wallet.buy-tokens');
+            Route::post('/dompet/beli-paket', [SiapPartnerController::class, 'purchasePackage'])->name('wallet.buy-package');
+
+            Route::get('/pengaturan', [SiapPartnerController::class, 'settings'])->name('settings');
+            Route::post('/pengaturan', [SiapPartnerController::class, 'updateSettings'])->name('settings.update');
+        });
+
+    Route::prefix('peserta')
+        ->name('participant.')
+        ->middleware(['siap.participant'])
+        ->group(function (): void {
+            Route::get('/', [SiapParticipantPortalController::class, 'portal'])->name('portal');
+            Route::get('/tes/{assignment}', [SiapParticipantPortalController::class, 'showTest'])->name('test');
+            Route::post('/tes/{assignment}/kirim', [SiapParticipantPortalController::class, 'submitTest'])->name('test.submit');
+            Route::get('/hasil/{attempt}', [SiapParticipantPortalController::class, 'showSharedReport'])->name('report');
+        });
 };
 
 // ── SIAP Admin Routes ────────────────────────────────────────────────────────
@@ -94,6 +151,25 @@ $registerSiapAdminRoutes = function (): void {
     Route::delete('/promos/{promo}', [SiapAdminController::class, 'destroyPromo'])->name('promos.destroy');
     Route::get('/results/export-csv', [SiapAdminController::class, 'exportCsv'])->name('results.export-csv');
     Route::get('/results/export-pdf', [SiapAdminController::class, 'exportPdf'])->name('results.export-pdf');
+
+    // ── SIAP v2.1 Pusat (Super Admin B2B2C Tree & Package Console) ────────────
+    Route::prefix('pusat')->name('pusat.')->group(function (): void {
+        Route::get('/', [SiapPusatController::class, 'dashboard'])->name('dashboard');
+        Route::get('/jaringan', [SiapPusatController::class, 'network'])->name('network');
+        Route::post('/jaringan', [SiapPusatController::class, 'storePartner'])->name('network.store');
+        Route::post('/jaringan/{partner}/status', [SiapPusatController::class, 'togglePartnerStatus'])->name('network.toggle-status');
+        Route::post('/jaringan/mou-grant', [SiapPusatController::class, 'grantMou'])->name('network.mou-grant');
+
+        Route::get('/paket', [SiapPusatController::class, 'packages'])->name('packages');
+        Route::post('/paket', [SiapPusatController::class, 'storePackage'])->name('packages.store');
+        Route::post('/paket/{package}/toggle', [SiapPusatController::class, 'togglePackage'])->name('packages.toggle');
+
+        Route::get('/katalog', [SiapPusatController::class, 'catalog'])->name('catalog');
+        Route::post('/katalog', [SiapPusatController::class, 'storeAssessment'])->name('catalog.store');
+        Route::post('/katalog/{assessment}', [SiapPusatController::class, 'updateAssessmentMeta'])->name('catalog.update');
+
+        Route::get('/transaksi', [SiapPusatController::class, 'transactions'])->name('transactions');
+    });
 };
 
 // ── Main 1Langkah Routes ─────────────────────────────────────────────────────

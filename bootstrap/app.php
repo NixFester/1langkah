@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Middleware\CleanupSiapSimulation;
+use App\Http\Middleware\EnsureSiapParticipant;
+use App\Http\Middleware\EnsureSiapPartner;
 use App\Http\Middleware\IsAdmin;
 use App\Http\Middleware\IsKeuangan;
 use App\Http\Middleware\IsMarketing;
@@ -47,6 +49,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'keuangan' => IsKeuangan::class,
             'marketing' => IsMarketing::class,
             'mentor' => IsMentor::class,
+            'siap.partner' => EnsureSiapPartner::class,
+            'siap.participant' => EnsureSiapParticipant::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -21,6 +21,9 @@ class DatabaseSeeder extends Seeder
 
             // ── SIAP Assessments (Psycho Geometric + Multiple Intelligence) ───
             SiapAssessmentSeeder::class,
+
+            // ── SIAP B2B Core Packages & Catalog Metadata ────────────────────
+            SiapB2bCoreSeeder::class,
         ]);
     }
 }

@@ -197,6 +197,11 @@ class User extends Authenticatable
         return $this->hasOne(Mentor::class);
     }
 
+    public function siapPartner(): HasOne
+    {
+        return $this->hasOne(SiapPartner::class);
+    }
+
     // ── Role Helpers ────────────────────────────────────────────────────────────
 
     /**
@@ -208,6 +213,8 @@ class User extends Authenticatable
         'keuangan' => 4,
         'marketing' => 3,
         'mentor' => 2,
+        'siap_distributor' => 2,
+        'siap_teacher' => 2,
         'student' => 1,
     ];
 
@@ -225,6 +232,8 @@ class User extends Authenticatable
         'keuangan' => 'Keuangan',
         'marketing' => 'Marketing',
         'mentor' => 'Mentor',
+        'siap_distributor' => 'Distributor SIAP',
+        'siap_teacher' => 'Mitra / Teacher SIAP',
         'student' => 'Student',
     ];
 
@@ -311,6 +320,21 @@ class User extends Authenticatable
         return $this->role === 'marketing';
     }
 
+    public function isSiapPartner(): bool
+    {
+        return in_array($this->role, ['siap_distributor', 'siap_teacher'], true) || $this->siapPartner()->exists();
+    }
+
+    public function isSiapDistributor(): bool
+    {
+        return $this->role === 'siap_distributor' || ($this->siapPartner?->isDistributor() ?? false);
+    }
+
+    public function isSiapTeacher(): bool
+    {
+        return $this->role === 'siap_teacher' || ($this->siapPartner?->isTeacher() ?? false);
+    }
+
     /**
      * Get role display label
      */
@@ -331,6 +355,7 @@ class User extends Authenticatable
             'keuangan' => route('keuangan.dashboard'),
             'marketing' => route('marketing.dashboard'),
             'mentor' => route('mentor.dashboard'),
+            'siap_distributor', 'siap_teacher' => route('siap.partner.dashboard'),
             'student' => route('dashboard'),
             default => route('dashboard'),
         };

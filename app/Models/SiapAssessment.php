@@ -11,6 +11,7 @@ class SiapAssessment extends Model
     use HasFactory;
 
     public const SCORING_FORCED_CHOICE = 'forced_choice';
+
     public const SCORING_LIKERT = 'likert';
 
     protected $fillable = [
@@ -18,12 +19,17 @@ class SiapAssessment extends Model
         'title',
         'badge',
         'subtitle',
+        'category_name',
         'description',
         'scoring_type',
         'question_count',
         'time_limit_minutes',
         'normal_price',
         'unlock_price',
+        'token_cost',
+        'license_status',
+        'target_audience',
+        'requires_biometric',
         'disclaimer',
         'is_active',
         'sort_order',
@@ -36,6 +42,8 @@ class SiapAssessment extends Model
             'time_limit_minutes' => 'integer',
             'normal_price' => 'integer',
             'unlock_price' => 'integer',
+            'token_cost' => 'integer',
+            'requires_biometric' => 'boolean',
             'is_active' => 'boolean',
             'sort_order' => 'integer',
         ];
