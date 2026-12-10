@@ -104,7 +104,7 @@
             </a>
         </div>
         
-        <a href="{{ route('login') }}" style="font-size:14px;font-weight:600;color:var(--text-secondary);text-decoration:none;padding:8px 16px;">{{ __('app.login') }}</a>
+        <a href="{{ $siapMode ? route('siap.portal.login') : route('login') }}" style="font-size:14px;font-weight:600;color:var(--text-secondary);text-decoration:none;padding:8px 16px;">{{ __('app.login') }}</a>
         <a href="{{ route('signup') }}" style="font-size:14px;font-weight:600;color:#fff;background:var(--primary);text-decoration:none;padding:8px 20px;border-radius:999px;">{{ __('app.register') }}</a>
     </div>
     @endauth

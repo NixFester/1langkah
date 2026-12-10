@@ -74,6 +74,7 @@ $registerSiapPublicRoutes = function (): void {
         ->name('qr-login');
 
     // ── SIAP v2.1 B2B2C Unified Portal, Partner & Participant Routes ──────────
+    Route::get('/login', [SiapPortalAuthController::class, 'redirectToLogin'])->name('portal.login.alias');
     Route::get('/masuk', [SiapPortalAuthController::class, 'showLogin'])->name('portal.login');
     Route::post('/masuk/login', [SiapPortalAuthController::class, 'loginAccount'])
         ->middleware('throttle:20,1')

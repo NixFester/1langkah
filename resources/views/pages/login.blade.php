@@ -101,6 +101,15 @@
         <div class="text-center text-[13px] text-gray-500 font-medium">
             {{ __('app.no_account') }} <a href="{{ route('signup') }}" class="text-[#cc0000] font-bold hover:underline">{{ __('app.register_free_link') }}</a>
         </div>
+
+        <!-- SIAP Portal Login Link -->
+        <div class="mt-5 pt-5 border-t border-gray-100 flex flex-col items-center gap-2.5">
+            <p class="text-[12px] font-medium text-gray-500">{{ __('app.login_siap_prompt') }}</p>
+            <a href="{{ route('siap.portal.login') }}" class="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-[#fff5f5] hover:bg-[#fee2e2] border border-red-200 rounded-xl text-[13px] font-bold text-[#cc0000] transition-colors">
+                <span>{{ __('app.login_siap_btn') }}</span>
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"></path></svg>
+            </a>
+        </div>
         
     </div>
     </div>
@@ -273,6 +282,15 @@
             <!-- Signup Link -->
             <div class="text-center text-[13px] text-gray-500 font-medium">
                 {{ __('app.no_account') }} <a href="{{ route('signup') }}" class="text-[#cc0000] font-bold hover:underline">{{ __('app.register_free_link') }}</a>
+            </div>
+
+            <!-- SIAP Portal Login Link -->
+            <div class="mt-6 pt-6 border-t border-gray-100 flex flex-col items-center gap-3">
+                <p class="text-[13px] font-medium text-gray-500">{{ __('app.login_siap_prompt') }}</p>
+                <a href="{{ route('siap.portal.login') }}" class="w-full flex items-center justify-center gap-2 px-4 py-3 bg-[#fff5f5] hover:bg-[#fee2e2] border border-red-200 rounded-full text-[14px] font-bold text-[#cc0000] transition-colors">
+                    <span>{{ __('app.login_siap_btn') }}</span>
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"></path></svg>
+                </a>
             </div>
             
         </div>

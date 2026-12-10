@@ -457,6 +457,8 @@ return [
     'login_google' => 'Continue with Google',
     'no_account' => 'Don\'t have an account?',
     'register_free_link' => 'Register for free',
+    'login_siap_prompt' => 'SIAP Partner, Teacher, or Participant?',
+    'login_siap_btn' => 'Sign in to SIAP Portal',
     'signup_title' => 'Register — 1Langkah',
     'signup_welcome_emoji' => 'Create a free account 🚀',
     'signup_welcome' => 'Start learning for free',

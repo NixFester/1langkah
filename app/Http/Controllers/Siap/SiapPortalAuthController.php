@@ -13,6 +13,11 @@ class SiapPortalAuthController extends Controller
 {
     public function __construct(private SiapParticipantAuthService $participantAuth) {}
 
+    public function redirectToLogin(Request $request): RedirectResponse
+    {
+        return redirect()->route('siap.portal.login', $request->query());
+    }
+
     public function showLogin(Request $request): View|RedirectResponse
     {
         if (Auth::check()) {

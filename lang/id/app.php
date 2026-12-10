@@ -457,6 +457,8 @@ return [
     'login_google' => 'Masuk dengan Google',
     'no_account' => 'Belum punya akun?',
     'register_free_link' => 'Daftar gratis',
+    'login_siap_prompt' => 'Mitra, Pengajar, atau Peserta SIAP?',
+    'login_siap_btn' => 'Masuk ke Portal SIAP',
     'signup_title' => 'Daftar — 1Langkah',
     'signup_welcome_emoji' => 'Buat akun gratis 🚀',
     'signup_welcome' => 'Mulai belajar gratis',
