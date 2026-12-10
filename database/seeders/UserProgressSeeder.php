@@ -2,17 +2,17 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
-use App\Models\Course;
 use App\Models\Bootcamp;
 use App\Models\Chapter;
-use App\Models\Enrollment;
 use App\Models\ChapterProgress;
-use App\Models\SessionProgress;
-use App\Models\UserSkill;
-use App\Models\CourseRating;
 use App\Models\Completion;
+use App\Models\Course;
+use App\Models\CourseRating;
+use App\Models\Enrollment;
+use App\Models\SessionProgress;
+use App\Models\User;
 use App\Models\UserActivityLog;
+use App\Models\UserSkill;
 use Illuminate\Database\Seeder;
 
 class UserProgressSeeder extends Seeder
@@ -21,8 +21,9 @@ class UserProgressSeeder extends Seeder
     {
         // Get test user
         $testUser = User::where('email', 'test@email.com')->first();
-        if (!$testUser) {
+        if (! $testUser) {
             echo "Test user not found. Run UserSeeder first.\n";
+
             return;
         }
 
@@ -37,7 +38,7 @@ class UserProgressSeeder extends Seeder
 
         // Get all courses and bootcamps
         $courses = Course::all();
-        $bootcamps = Bootcamp::all();
+        $bootcamps = Bootcamp::with('sessions')->get();
 
         // ============================================
         // ENROLLMENT: Enroll in some courses
@@ -220,7 +221,7 @@ class UserProgressSeeder extends Seeder
         echo "- Enrolled in 1 bootcamp\n";
         echo "- Completed {$completedCourses->count()} course(s)\n";
         echo "- Rated {$completedCourses->count()} course(s)\n";
-        echo "- Learned " . count($skills) . " skills\n";
-        echo "- Logged " . count($activities) . " activities\n";
+        echo '- Learned '.count($skills)." skills\n";
+        echo '- Logged '.count($activities)." activities\n";
     }
 }

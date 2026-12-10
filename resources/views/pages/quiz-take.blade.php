@@ -82,6 +82,8 @@
             <div class="flex flex-wrap items-center gap-2 mb-1">
                 @if($quiz->is_global)
                     <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-red-100 text-red-700 uppercase">Tes Psikologi Global</span>
+                @else
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-red-100 text-red-700 uppercase">{{ __('app.take_quiz') }}</span>
                 @endif
                 @if($isPaidAccess)
                     <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-700">✓ Full Akses Terbuka ({{ $totalQuestions }} Soal)</span>
@@ -92,6 +94,12 @@
             <h1 class="text-sm sm:text-2xl font-extrabold text-gray-900 tracking-tight truncate sm:whitespace-normal">{{ $quiz->title }}</h1>
             @if($quiz->description)
             <p class="hidden sm:block text-gray-500 text-xs sm:text-sm leading-relaxed max-w-2xl mt-0.5">{{ $quiz->description }}</p>
+            @endif
+            @if($existingAttempt)
+            <div class="mt-2.5 inline-flex items-center gap-2 bg-blue-50 border border-blue-100 rounded-lg px-3 py-1.5 text-xs text-blue-800">
+                <svg class="w-4 h-4 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                <span>{{ __('app.previous_score') }} <strong class="font-bold">{{ number_format($existingAttempt->score, 0) }}%</strong></span>
+            </div>
             @endif
         </div>
 
