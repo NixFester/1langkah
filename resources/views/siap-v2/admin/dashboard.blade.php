@@ -13,30 +13,30 @@
     </div>
 
     <div class="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div class="card p-5">
+        <div class="card min-w-0 p-4 sm:p-5">
             <p class="text-xs text-slate-500">Total Distributor</p>
             <b class="mt-1 block text-2xl text-[var(--ink)]">{{ $stats['total_distributors'] }}</b>
             <p class="mt-2 text-[10px] text-slate-400">Aktif dalam jaringan</p>
         </div>
-        <div class="card p-5">
+        <div class="card min-w-0 p-4 sm:p-5">
             <p class="text-xs text-slate-500">Total Teacher / Mitra</p>
             <b class="mt-1 block text-2xl text-[var(--brand)]">{{ $stats['total_teachers'] }}</b>
             <p class="mt-2 text-[10px] text-slate-400">Sekolah &amp; praktisi</p>
         </div>
-        <div class="card p-5">
+        <div class="card min-w-0 p-4 sm:p-5">
             <p class="text-xs text-slate-500">Total Customer / Peserta</p>
             <b class="mt-1 block text-2xl text-[var(--ink)]">{{ number_format($stats['total_participants'], 0, ',', '.') }}</b>
             <p class="mt-2 text-[10px] text-emerald-600">{{ $stats['completed_attempts'] }} asesmen selesai</p>
         </div>
-        <div class="card p-5">
+        <div class="card min-w-0 p-4 sm:p-5">
             <p class="text-xs text-slate-500">Pendapatan Token (Tercatat)</p>
-            <b class="mt-1 block text-2xl text-[var(--ink)]">Rp{{ number_format($revenueIdr, 0, ',', '.') }}</b>
+            <b class="mt-1 block break-words text-lg text-[var(--ink)] sm:text-2xl">Rp{{ number_format($revenueIdr, 0, ',', '.') }}</b>
             <p class="mt-2 text-[10px] text-slate-400">{{ number_format($stats['total_available_tokens'], 0, ',', '.') }} token beredar</p>
         </div>
     </div>
 
     <div class="grid gap-6 xl:grid-cols-[1.5fr_1fr]">
-        <section class="card overflow-hidden">
+        <section class="card min-w-0 overflow-hidden">
             <div class="flex items-center justify-between p-5">
                 <h3 class="text-sm font-bold text-[var(--ink)]">Overview Jaringan &amp; Mitra</h3>
                 <a href="{{ route('admin.siap.pusat.network') }}" class="text-xs font-semibold text-[var(--brand)]">Lihat semua</a>

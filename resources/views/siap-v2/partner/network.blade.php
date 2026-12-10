@@ -35,7 +35,7 @@
     </div>
 
     <div class="grid gap-6 {{ $selectedTeacher ? 'lg:grid-cols-[1.25fr_.75fr]' : '' }}">
-        <div class="card overflow-hidden">
+        <div class="card min-w-0 overflow-hidden">
             <div class="border-b border-slate-100 p-5">
                 <h2 class="section-title">Sub-Distributor &amp; List of Teachers</h2>
                 <p class="mt-1 text-xs text-slate-400">Klik "Lihat Customer" untuk memeriksa daftar peserta milik Teacher di bawah Anda.</p>
@@ -92,7 +92,7 @@
         </div>
 
         @if($selectedTeacher)
-            <div class="card h-fit overflow-hidden">
+            <div class="card h-fit min-w-0 overflow-hidden">
                 <div class="flex items-start justify-between border-b border-slate-100 p-5">
                     <div>
                         <p class="text-[10px] font-bold uppercase tracking-wider text-[var(--brand)]">List of Customers</p>

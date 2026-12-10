@@ -66,7 +66,7 @@
                         <h3 class="mt-3 text-lg font-bold text-[var(--ink)]">{{ $pkg->name }}</h3>
                         <p class="mt-1 text-xs leading-5 text-slate-500">{{ $pkg->description }}</p>
                     </div>
-                    <div class="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
+                    <div class="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
                         <b class="text-xl text-[var(--brand)]">Rp{{ number_format($pkg->price_idr, 0, ',', '.') }}</b>
                         <form method="POST" action="{{ route('siap.partner.wallet.buy-package') }}">
                             @csrf
@@ -79,7 +79,7 @@
         </div>
     </div>
 
-    <div class="card overflow-hidden">
+    <div class="card min-w-0 overflow-hidden">
         <div class="p-5">
             <h3 class="text-sm font-bold text-[var(--ink)]">Riwayat Transaksi Token</h3>
             <p class="mt-0.5 text-[11px] text-slate-400">Ledger transaksi bersifat permanen dan tidak dapat diubah mitra.</p>

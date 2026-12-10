@@ -16,7 +16,7 @@
     </div>
 
     <div class="grid gap-6 {{ $selectedPartner ? 'lg:grid-cols-[1.35fr_.65fr]' : '' }}">
-        <div class="card overflow-hidden">
+        <div class="card min-w-0 overflow-hidden">
             <div class="overflow-x-auto">
                 <table>
                     <thead>
@@ -83,7 +83,7 @@
         </div>
 
         @if($selectedPartner)
-            <div class="card h-fit p-5">
+            <div class="card h-fit min-w-0 p-5">
                 <div class="flex items-start justify-between border-b border-slate-100 pb-4">
                     <div>
                         <p class="text-[10px] font-bold uppercase tracking-wider text-[var(--brand)]">{{ strtoupper($selectedPartner->type) }}</p>

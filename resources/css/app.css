@@ -22,3 +22,33 @@
         100% { transform: translateX(-100%); }
     }
 }
+
+@layer base {
+    html {
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
+        overflow-x: clip;
+    }
+    body {
+        overflow-x: clip;
+        min-height: 100vh;
+        min-height: 100dvh;
+    }
+    a,
+    button,
+    input,
+    select,
+    textarea,
+    label,
+    [role="button"] {
+        touch-action: manipulation;
+    }
+}
+
+@media (max-width: 1024px), (pointer: coarse) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]),
+    select,
+    textarea {
+        font-size: 16px;
+    }
+}

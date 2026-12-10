@@ -26,7 +26,7 @@
 
 <div class="topbar px-3 sm:px-8 flex items-center gap-3 sm:gap-6">
     <!-- Kiri -->
-    <div style="flex:1;display:flex;align-items:center;gap:12px;">
+    <div style="flex:1;min-width:0;display:flex;align-items:center;gap:8px;">
         <button @click="sidebarMobileOpen = true" class="lg:hidden text-gray-500 hover:text-gray-900 focus:outline-none flex items-center justify-center p-1.5 sm:p-1 -ml-1.5 sm:ml-0 rounded-md hover:bg-gray-100 transition-colors">
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
         </button>
@@ -34,9 +34,10 @@
             <span class="hidden sm:inline-flex items-center rounded-full bg-red-50 border border-red-200 px-2.5 py-0.5 text-[11px] font-bold text-[#cc0000]">
                 {{ $isSiapAdminRoute ? __('app.siap_admin_portal_badge') : 'SIAP' }}
             </span>
-            <a href="{{ $siapBackUrl }}" class="inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3 py-1 text-xs font-semibold text-gray-700 hover:border-red-200 hover:bg-red-50 hover:text-[#cc0000] transition-colors">
+            <a href="{{ $siapBackUrl }}" class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-stone-200 bg-white px-2.5 py-1 text-xs font-semibold text-gray-700 hover:border-red-200 hover:bg-red-50 hover:text-[#cc0000] transition-colors sm:px-3">
                 <x-icon name="arrowLeft" style="width:14px;height:14px;" />
-                <span>{{ $siapBackLabel }}</span>
+                <span class="hidden sm:inline">{{ $siapBackLabel }}</span>
+                <span class="sm:hidden">1Langkah</span>
             </a>
         @endif
     </div>
@@ -96,16 +97,16 @@
     </div>
     @else
     <!-- Kanan (Guest) -->
-    <div class="topbar-right" style="flex:1;display:flex;align-items:center;justify-content:flex-end;gap:12px;">
+    <div class="topbar-right flex flex-1 shrink-0 items-center justify-end gap-2 sm:gap-3">
         {{-- Language Switcher --}}
-        <div style="position:relative; margin-right: 8px;">
+        <div class="relative sm:mr-1">
             <a href="{{ route('lang.switch', app()->getLocale() == 'id' ? 'en' : 'id') }}" class="flex items-center justify-center w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-xs font-bold text-gray-700 transition-colors" title="Switch Language" aria-label="{{ strtoupper(app()->getLocale()) == 'EN' ? 'EN' : 'ID' }} - Switch Language">
                 {{ strtoupper(app()->getLocale()) == 'EN' ? 'EN' : 'ID' }}
             </a>
         </div>
         
-        <a href="{{ $siapMode ? route('siap.portal.login') : route('login') }}" style="font-size:14px;font-weight:600;color:var(--text-secondary);text-decoration:none;padding:8px 16px;">{{ __('app.login') }}</a>
-        <a href="{{ route('signup') }}" style="font-size:14px;font-weight:600;color:#fff;background:var(--primary);text-decoration:none;padding:8px 20px;border-radius:999px;">{{ __('app.register') }}</a>
+        <a href="{{ $siapMode ? route('siap.portal.login') : route('login') }}" class="whitespace-nowrap px-2.5 py-2 text-xs font-semibold sm:px-4 sm:text-sm" style="color:var(--text-secondary);text-decoration:none;">{{ __('app.login') }}</a>
+        <a href="{{ route('signup') }}" class="whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-semibold text-white sm:px-5 sm:text-sm" style="background:var(--primary);text-decoration:none;">{{ __('app.register') }}</a>
     </div>
     @endauth
 </div>

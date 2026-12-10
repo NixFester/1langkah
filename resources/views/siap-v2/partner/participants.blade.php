@@ -15,9 +15,9 @@
         <button type="button" @click="showForm = true" class="btn-primary">+ Tambah Peserta</button>
     </div>
 
-    <div class="card overflow-hidden">
+    <div class="card min-w-0 overflow-hidden">
         <form method="GET" action="{{ route('siap.partner.participants') }}" class="flex flex-wrap gap-3 p-4">
-            <input name="q" value="{{ $query }}" class="input h-10 max-w-md flex-1" placeholder="Cari nama, email, ID peserta, atau kode aktivasi...">
+            <input name="q" value="{{ $query }}" class="input h-10 min-w-0 w-full sm:max-w-md sm:flex-1" placeholder="Cari nama, email, ID peserta, atau kode aktivasi...">
             <button type="submit" class="btn-secondary">Cari</button>
         </form>
 

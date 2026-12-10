@@ -34,9 +34,26 @@
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    overflow-x: clip;
+  }
   body {
-    min-width: 320px;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
     min-height: 100vh;
+    min-height: 100dvh;
+  }
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  label,
+  [role="button"] {
+    touch-action: manipulation;
   }
   button,
   select {
@@ -415,6 +432,33 @@
     transition: none !important;
     scroll-behavior: auto !important;
   }
+}
+@media (max-width: 1024px), (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]),
+  select,
+  textarea,
+  .input {
+    font-size: 16px;
+  }
+}
+@media (max-width: 640px) {
+  th,
+  td {
+    padding: 10px 12px;
+  }
+  .btn-primary,
+  .btn-secondary {
+    min-height: 44px;
+  }
+  .toast {
+    left: 16px;
+    right: 16px;
+    bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+}
+.overflow-x-auto {
+  -webkit-overflow-scrolling: touch;
+  max-width: 100%;
 }
 @media print {
   aside,

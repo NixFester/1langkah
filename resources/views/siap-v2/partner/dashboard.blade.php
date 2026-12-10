@@ -3,7 +3,7 @@
 @section('title', 'Dashboard Mitra — SIAP 1LANGKAH')
 
 @section('content')
-    <div class="mb-5 flex items-center justify-between gap-3">
+    <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-2 text-[11px] text-slate-500">
             <span>{{ $partner->isDistributor() ? 'Dashboard Distributor' : 'Dashboard Mitra / Teacher' }}</span>
         </div>
@@ -70,42 +70,42 @@
     @endif
 
     <div class="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <div class="card metric-card p-4 sm:p-5">
+        <div class="card metric-card min-w-0 p-4 sm:p-5">
             <div class="stat-icon brand"><span class="text-xs font-extrabold">TK</span></div>
             <p class="mt-4 text-xs font-medium text-slate-500">Saldo Token</p>
-            <p class="mt-1 text-[30px] font-extrabold tracking-[-.05em] text-[var(--ink)]">{{ number_format($wallet?->available_tokens ?? 0, 0, ',', '.') }}</p>
+            <p class="mt-1 text-2xl font-extrabold tracking-[-.05em] text-[var(--ink)] sm:text-[30px]">{{ number_format($wallet?->available_tokens ?? 0, 0, ',', '.') }}</p>
             <p class="mt-3 truncate border-t border-slate-100 pt-3 text-[10px] text-slate-400">
                 {{ $activeSubscription ? 'Paket Unlimited aktif' : 'Siap digunakan' }}
             </p>
         </div>
 
-        <div class="card metric-card p-4 sm:p-5">
+        <div class="card metric-card min-w-0 p-4 sm:p-5">
             <div class="stat-icon navy"><span class="text-xs font-extrabold">PS</span></div>
             <p class="mt-4 text-xs font-medium text-slate-500">Total Peserta</p>
-            <p class="mt-1 text-[30px] font-extrabold tracking-[-.05em] text-[var(--ink)]">{{ number_format($stats['total_participants'], 0, ',', '.') }}</p>
+            <p class="mt-1 text-2xl font-extrabold tracking-[-.05em] text-[var(--ink)] sm:text-[30px]">{{ number_format($stats['total_participants'], 0, ',', '.') }}</p>
             <p class="mt-3 truncate border-t border-slate-100 pt-3 text-[10px] text-slate-400">
                 {{ $partner->isDistributor() ? 'Termasuk jaringan' : 'Peserta terdaftar' }}
             </p>
         </div>
 
-        <div class="card metric-card p-4 sm:p-5">
+        <div class="card metric-card min-w-0 p-4 sm:p-5">
             <div class="stat-icon purple"><span class="text-xs font-extrabold">SS</span></div>
             <p class="mt-4 text-xs font-medium text-slate-500">Sesi Aktif</p>
-            <p class="mt-1 text-[30px] font-extrabold tracking-[-.05em] text-[var(--ink)]">{{ $activeSessionCount }}</p>
+            <p class="mt-1 text-2xl font-extrabold tracking-[-.05em] text-[var(--ink)] sm:text-[30px]">{{ $activeSessionCount }}</p>
             <p class="mt-3 truncate border-t border-slate-100 pt-3 text-[10px] text-slate-400">Sesi berjalan</p>
         </div>
 
-        <div class="card metric-card p-4 sm:p-5">
+        <div class="card metric-card min-w-0 p-4 sm:p-5">
             <div class="stat-icon blue"><span class="text-xs font-extrabold">OK</span></div>
             <p class="mt-4 text-xs font-medium text-slate-500">Asesmen Selesai</p>
-            <p class="mt-1 text-[30px] font-extrabold tracking-[-.05em] text-[var(--ink)]">{{ $stats['completed_attempts'] }}</p>
+            <p class="mt-1 text-2xl font-extrabold tracking-[-.05em] text-[var(--ink)] sm:text-[30px]">{{ $stats['completed_attempts'] }}</p>
             <p class="mt-3 truncate border-t border-slate-100 pt-3 text-[10px] text-slate-400">Terekam sistem</p>
         </div>
 
-        <div class="card metric-card p-4 sm:p-5">
+        <div class="card metric-card min-w-0 p-4 sm:p-5">
             <div class="stat-icon amber"><span class="text-xs font-extrabold">LP</span></div>
             <p class="mt-4 text-xs font-medium text-slate-500">Laporan Tersedia</p>
-            <p class="mt-1 text-[30px] font-extrabold tracking-[-.05em] text-[var(--ink)]">{{ $totalReports }}</p>
+            <p class="mt-1 text-2xl font-extrabold tracking-[-.05em] text-[var(--ink)] sm:text-[30px]">{{ $totalReports }}</p>
             <p class="mt-3 truncate border-t border-slate-100 pt-3 text-[10px] text-slate-400">Siap ditinjau &amp; dibagikan</p>
         </div>
     </div>
@@ -143,7 +143,7 @@
     </div>
 
     <div class="grid gap-6 xl:grid-cols-[1.4fr_1fr]">
-        <section class="card overflow-hidden">
+        <section class="card min-w-0 overflow-hidden">
             <div class="flex items-center justify-between p-5 pb-2">
                 <div>
                     <h3 class="text-sm font-bold text-[var(--ink)]">Aktivitas Asesmen Terbaru</h3>

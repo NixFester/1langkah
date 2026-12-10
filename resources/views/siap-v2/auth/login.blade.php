@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Masuk — SIAP 1LANGKAH</title>
     <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
@@ -10,7 +10,7 @@
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
 </head>
 <body class="bg-[var(--canvas)] text-[var(--ink)]">
-<div class="relative grid min-h-screen bg-[var(--canvas)] lg:grid-cols-[1.05fr_.95fr]"
+<div class="relative grid min-h-[100dvh] w-full overflow-x-clip bg-[var(--canvas)] lg:grid-cols-[1.05fr_.95fr]"
      x-data="{ tab: '{{ $activeTab ?? 'mitra' }}', showPass: false }">
 
     <section class="login-story relative hidden overflow-hidden bg-[var(--dark)] p-12 text-white lg:flex lg:flex-col xl:p-16">
@@ -61,12 +61,12 @@
     </section>
 
     <section class="flex items-center justify-center p-5 sm:p-10">
-        <div class="w-full max-w-md">
+        <div class="w-full max-w-md min-w-0">
             <div class="mb-9 lg:hidden">
                 @include('siap-v2.partials.logo', ['light' => false])
             </div>
             <p class="text-[10px] font-bold uppercase tracking-[.18em] text-[var(--brand)]">Selamat datang kembali</p>
-            <h2 class="mt-3 text-[32px] font-extrabold leading-tight tracking-[-.05em] text-[var(--ink)]">
+            <h2 class="mt-3 text-[26px] font-extrabold leading-tight tracking-[-.05em] text-[var(--ink)] sm:text-[32px]">
                 Langkah Anda<br>dimulai di sini.
             </h2>
             <p class="mt-2 text-sm leading-6 text-slate-500">
@@ -76,17 +76,17 @@
             <div class="mt-7 grid grid-cols-3 rounded-full border border-slate-200 bg-slate-100 p-1">
                 <button type="button" @click="tab = 'mitra'"
                         :class="tab === 'mitra' ? 'bg-white text-[var(--ink)] shadow-sm' : 'text-slate-500 hover:text-slate-800'"
-                        class="rounded-full px-2 py-2.5 text-xs font-bold transition">
+                        class="rounded-full px-2 py-2.5 text-[11px] font-bold transition sm:text-xs">
                     Mitra / Dist
                 </button>
                 <button type="button" @click="tab = 'peserta'"
                         :class="tab === 'peserta' ? 'bg-white text-[var(--ink)] shadow-sm' : 'text-slate-500 hover:text-slate-800'"
-                        class="rounded-full px-2 py-2.5 text-xs font-bold transition">
+                        class="rounded-full px-2 py-2.5 text-[11px] font-bold transition sm:text-xs">
                     Pengguna
                 </button>
                 <button type="button" @click="tab = 'admin'"
                         :class="tab === 'admin' ? 'bg-white text-[var(--ink)] shadow-sm' : 'text-slate-500 hover:text-slate-800'"
-                        class="rounded-full px-2 py-2.5 text-xs font-bold transition">
+                        class="rounded-full px-2 py-2.5 text-[11px] font-bold transition sm:text-xs">
                     Pusat Admin
                 </button>
             </div>
@@ -157,7 +157,7 @@
                 </button>
             </form>
 
-            <div class="mt-5 flex items-center justify-between text-xs text-slate-500">
+            <div class="mt-5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                 <span>Ingin tes langsung (Individu)?</span>
                 <a href="{{ route('siap.index') }}" class="font-bold text-[var(--brand)] hover:underline">Buka Portal B2C →</a>
             </div>

@@ -11,9 +11,9 @@
         <a href="{{ route('siap.partner.sessions.create') }}" class="btn-primary">+ Buat Sesi</a>
     </div>
 
-    <div class="card overflow-hidden">
-        <form method="GET" action="{{ route('siap.partner.sessions') }}" class="flex gap-3 border-b border-slate-100 p-4">
-            <input name="q" value="{{ $query }}" class="input h-10 max-w-md flex-1" placeholder="Cari nama sesi...">
+    <div class="card min-w-0 overflow-hidden">
+        <form method="GET" action="{{ route('siap.partner.sessions') }}" class="flex flex-wrap gap-3 border-b border-slate-100 p-4">
+            <input name="q" value="{{ $query }}" class="input h-10 min-w-0 w-full sm:max-w-md sm:flex-1" placeholder="Cari nama sesi...">
             <button type="submit" class="btn-secondary">Cari</button>
         </form>
         <div class="overflow-x-auto">

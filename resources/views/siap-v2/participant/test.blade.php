@@ -2,13 +2,13 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>{{ $assessment->title }} — Portal Tes SIAP</title>
     <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
     @vite(['resources/css/siap-v2.css', 'resources/js/app.js'])
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
 </head>
-<body class="min-h-screen bg-[var(--canvas)] text-[var(--ink)]">
+<body class="min-h-[100dvh] overflow-x-clip bg-[var(--canvas)] text-[var(--ink)]">
 @php
     $isDone = session('siap_test_completed') || $assignment->status === 'completed';
     $totalQuestions = $questions->count();
@@ -58,7 +58,7 @@
         }
     }">
         <header class="border-b border-slate-200 bg-white">
-            <div class="mx-auto flex max-w-6xl items-center justify-between p-4">
+            <div class="mx-auto flex max-w-6xl items-center justify-between gap-2 p-4">
                 @include('siap-v2.partials.logo', ['light' => false])
                 <div x-show="stage === 'test'" style="display: none;" class="rounded-lg bg-slate-100 px-3 py-2 text-sm font-bold text-[var(--ink)]" x-text="formatTime()"></div>
                 <span x-show="stage !== 'test'" class="text-xs text-slate-400">Portal Peserta Aman</span>
@@ -71,18 +71,18 @@
                     <span class="badge badge-green">Undangan Terverifikasi</span>
                     <h1 class="mt-4 text-2xl font-bold text-[var(--ink)]">{{ $assessment->title }}</h1>
                     <p class="mt-2 text-sm text-slate-500">Diselenggarakan oleh {{ $session->partner?->organization_name }}</p>
-                    <div class="my-6 grid grid-cols-3 gap-3 text-center">
-                        <div class="rounded-xl bg-slate-50 p-3">
+                    <div class="my-6 grid grid-cols-3 gap-2 text-center sm:gap-3">
+                        <div class="min-w-0 rounded-xl bg-slate-50 p-3">
                             <p class="text-[10px] text-slate-400">Durasi</p>
                             <b class="text-sm">{{ $session->time_limit_minutes }} menit</b>
                         </div>
-                        <div class="rounded-xl bg-slate-50 p-3">
+                        <div class="min-w-0 rounded-xl bg-slate-50 p-3">
                             <p class="text-[10px] text-slate-400">Pertanyaan</p>
                             <b class="text-sm">{{ $totalQuestions }} soal</b>
                         </div>
-                        <div class="rounded-xl bg-slate-50 p-3">
+                        <div class="min-w-0 rounded-xl bg-slate-50 p-3">
                             <p class="text-[10px] text-slate-400">Kode</p>
-                            <b class="text-sm">{{ $participant->code }}</b>
+                            <b class="break-all text-sm">{{ $participant->code }}</b>
                         </div>
                     </div>
                     <button type="button" @click="stage = 'instruction'" class="btn-primary w-full justify-center">
@@ -106,11 +106,11 @@
         </main>
 
         <form x-show="stage === 'test'" style="display: none;" method="POST" action="{{ route('siap.participant.test.submit', $assignment) }}"
-              class="mx-auto grid max-w-6xl gap-5 p-5 py-8 lg:grid-cols-[1fr_260px]">
+              class="mx-auto grid min-w-0 max-w-6xl gap-5 p-4 py-6 sm:p-5 sm:py-8 lg:grid-cols-[1fr_260px]">
             @csrf
             <input type="hidden" name="time_spent_seconds" :value="Math.max(1, Math.round((Date.now() - startedAt) / 1000))">
 
-            <section class="card p-6 sm:p-8">
+            <section class="card min-w-0 p-5 sm:p-8">
                 @foreach($questions as $index => $question)
                     @php
                         $options = $question->options;
@@ -148,7 +148,7 @@
                     </div>
                 @endforeach
 
-                <div class="mt-8 flex justify-between border-t border-slate-100 pt-5">
+                <div class="mt-8 flex flex-wrap justify-between gap-3 border-t border-slate-100 pt-5">
                     <button type="button" :disabled="current === 0" @click="current--" class="btn-secondary disabled:opacity-40">← Sebelumnya</button>
                     <button type="button" x-show="current < total - 1" @click="current++" class="btn-primary">Berikutnya →</button>
                     <button type="submit" x-show="current >= total - 1" class="btn-primary">Kirim Jawaban</button>

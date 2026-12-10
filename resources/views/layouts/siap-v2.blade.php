@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'SIAP 1LANGKAH')</title>
     <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
@@ -15,13 +15,13 @@
     $partner = $partner ?? $authUser?->siapPartner;
     $activeRoute = Route::currentRouteName() ?? '';
 @endphp
-<body class="min-h-screen bg-[var(--canvas)] text-[var(--ink)]" x-data="{ sidebarOpen: false, profileOpen: false }">
+<body class="min-h-[100dvh] overflow-x-clip bg-[var(--canvas)] text-[var(--ink)]" x-data="{ sidebarOpen: false, profileOpen: false }" :class="{ 'overflow-hidden': sidebarOpen }">
 
     <div x-show="sidebarOpen" @click="sidebarOpen = false" style="display: none;"
          class="fixed inset-0 z-40 bg-slate-950/40 lg:hidden"></div>
 
     <aside :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full'"
-           class="app-sidebar fixed inset-y-0 left-0 z-50 flex w-[260px] flex-col bg-[var(--dark)] text-white transition-transform lg:translate-x-0">
+           class="app-sidebar fixed inset-y-0 left-0 z-50 flex h-[100dvh] w-[260px] flex-col bg-[var(--dark)] text-white transition-transform lg:translate-x-0">
         <div class="flex h-[74px] items-center justify-between border-b border-white/10 px-6">
             <a href="{{ $mode === 'pusat' ? route('admin.siap.pusat.dashboard') : route('siap.partner.dashboard') }}">
                 @include('siap-v2.partials.logo', ['light' => true])
@@ -114,7 +114,7 @@
         </div>
     </aside>
 
-    <div class="lg:pl-[260px]">
+    <div class="min-w-0 w-full lg:pl-[260px]">
         <header class="sticky top-0 z-30 flex h-[74px] items-center gap-4 border-b border-slate-200/70 bg-white/95 px-4 backdrop-blur sm:px-6 lg:px-8">
             <button type="button" @click="sidebarOpen = true" class="mr-2 rounded-lg p-2 hover:bg-slate-100 lg:hidden">
                 <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
@@ -169,7 +169,7 @@
             </div>
         </header>
 
-        <main class="mx-auto max-w-[1500px] p-4 sm:p-6 lg:p-8">
+        <main class="mx-auto w-full min-w-0 max-w-[1500px] p-4 sm:p-6 lg:p-8">
             @if ($errors->any())
                 <div class="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800">
                     <ul class="list-disc space-y-1 pl-4">

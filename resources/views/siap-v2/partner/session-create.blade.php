@@ -20,13 +20,13 @@
                     <span class="mt-2 hidden text-[10px] font-semibold text-slate-500 sm:block">{{ $lbl }}</span>
                 </div>
                 @if($i < 3)
-                    <div :class="step > {{ $i + 1 }} ? 'bg-[var(--brand)]' : 'bg-slate-200'" class="mx-2 h-px w-12 sm:mx-4 sm:w-24"></div>
+                    <div :class="step > {{ $i + 1 }} ? 'bg-[var(--brand)]' : 'bg-slate-200'" class="mx-2 h-px w-6 sm:mx-4 sm:w-24"></div>
                 @endif
             </div>
         @endforeach
     </div>
 
-    <form method="POST" action="{{ route('siap.partner.sessions.store') }}" class="card mx-auto max-w-4xl p-5 sm:p-7">
+    <form method="POST" action="{{ route('siap.partner.sessions.store') }}" class="card mx-auto min-w-0 max-w-4xl p-5 sm:p-7">
         @csrf
 
         <div x-show="step === 1">

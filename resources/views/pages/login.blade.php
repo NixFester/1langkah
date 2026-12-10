@@ -53,7 +53,7 @@
             <!-- Email Input -->
             <div class="mb-4">
                 <label class="block text-[13px] font-bold text-[#374151] mb-1.5">{{ __('app.email_label') }}</label>
-                <input aria-label="{{ __('app.email_placeholder') }}" type="email" name="email" required placeholder="{{ __('app.email_placeholder') }}" class="w-full px-5 py-2.5 bg-[#f9fafb] border border-gray-200 rounded-xl text-[14px] text-gray-900 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-[#cc0000] transition-all placeholder:text-gray-400">
+                <input aria-label="{{ __('app.email_placeholder') }}" type="email" name="email" required placeholder="{{ __('app.email_placeholder') }}" class="w-full px-5 py-2.5 bg-[#f9fafb] border border-gray-200 rounded-xl text-[16px] text-gray-900 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-[#cc0000] transition-all placeholder:text-gray-400">
             </div>
 
             <!-- Password Input -->

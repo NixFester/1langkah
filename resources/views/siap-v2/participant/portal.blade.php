@@ -2,15 +2,15 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Portal Pengguna — SIAP 1LANGKAH</title>
     <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
     @vite(['resources/css/siap-v2.css', 'resources/js/app.js'])
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
 </head>
-<body class="min-h-screen bg-[var(--canvas)] text-[var(--ink)]" x-data="{ tab: 'asesmen' }">
+<body class="min-h-[100dvh] overflow-x-clip bg-[var(--canvas)] text-[var(--ink)]" x-data="{ tab: 'asesmen' }">
     <header class="border-b border-slate-200 bg-white">
-        <div class="mx-auto flex h-[72px] max-w-6xl items-center px-4 sm:px-6">
+        <div class="mx-auto flex h-[72px] max-w-6xl items-center justify-between gap-2 px-4 sm:px-6">
             @include('siap-v2.partials.logo', ['light' => false])
 
             <nav class="ml-auto mr-4 hidden gap-2 sm:flex">
@@ -22,7 +22,7 @@
                         class="rounded-lg px-4 py-2 text-xs font-bold">Hasil Saya</button>
             </nav>
 
-            <div class="flex items-center gap-2 border-l border-slate-200 pl-4">
+            <div class="flex items-center gap-2 border-l border-slate-200 pl-3 sm:pl-4">
                 <div class="grid h-8 w-8 place-items-center rounded-lg bg-[var(--brand-soft)] text-xs font-bold text-[var(--brand)]">
                     {{ strtoupper(substr($participant->full_name, 0, 2)) }}
                 </div>
@@ -50,7 +50,7 @@
                 </div>
                 <div class="rounded-xl bg-white/[.08] px-4 py-3">
                     <p class="text-[10px] text-slate-400">KODE AKTIVASI</p>
-                    <b class="text-sm tracking-widest">{{ $participant->activation_code }}</b>
+                    <b class="break-all text-sm tracking-widest">{{ $participant->activation_code }}</b>
                 </div>
             </div>
         </div>
@@ -71,7 +71,7 @@
             <div class="grid gap-5 md:grid-cols-2">
                 @forelse($assignments as $sp)
                     @php $assessment = $sp->session?->assessment; @endphp
-                    <article class="card overflow-hidden">
+                    <article class="card min-w-0 overflow-hidden">
                         <div class="border-b border-slate-100 bg-[var(--brand-wash)] p-5">
                             <div class="flex items-start justify-between">
                                 <span class="text-[10px] font-bold uppercase tracking-wider text-[var(--brand)]">{{ $assessment?->category_name }}</span>
