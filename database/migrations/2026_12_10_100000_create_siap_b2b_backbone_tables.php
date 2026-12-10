@@ -157,7 +157,7 @@ return new class extends Migration
                 $table->string('access_location', 255)->nullable();
                 $table->timestamps();
 
-                $table->unique(['siap_session_id', 'siap_participant_id']);
+                $table->unique(['siap_session_id', 'siap_participant_id'], 'siap_sess_part_unique');
             });
         }
     }
