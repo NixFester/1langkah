@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\LogController;
 use App\Http\Controllers\Api\ProgressController;
 use App\Http\Controllers\Api\QrScanController;
 use App\Http\Controllers\Api\RatingController;
@@ -65,6 +66,12 @@ Route::middleware('auth')->prefix('settings')->name('api.settings.')->group(func
     Route::post('/preferences', [UserSettingController::class, 'updatePreferences'])->name('preferences');
     Route::post('/avatar', [UserSettingController::class, 'uploadAvatar'])->name('avatar.upload');
     Route::delete('/avatar', [UserSettingController::class, 'deleteAvatar'])->name('avatar.delete');
+});
+
+// ── Log API (public, untuk debugging lokal) ──────────────────────────────────
+Route::prefix('logs')->name('api.logs.')->middleware('throttle:120,1')->group(function () {
+    Route::get('/', [LogController::class, 'index'])->name('index');
+    Route::get('/{file}', [LogController::class, 'show'])->name('show');
 });
 
 // ── Reports API (auth required) ────────────────────────────────────────────────
