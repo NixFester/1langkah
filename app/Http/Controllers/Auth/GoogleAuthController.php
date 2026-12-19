@@ -8,6 +8,7 @@ use App\Services\ImageService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Laravel\Socialite\Facades\Socialite;
 
 class GoogleAuthController extends Controller
@@ -67,8 +68,16 @@ class GoogleAuthController extends Controller
             return redirect()->route('signup')
                 ->with('google_notice', 'Akun Google ('.$googleUser->email.') berhasil terhubung! Silakan lengkapi formulir data diri dan nomor HP Anda untuk menyelesaikan pendaftaran.');
 
-        } catch (\Exception $e) {
-            \Log::error('Google OAuth Error: '.$e->getMessage());
+        } catch (\Throwable $e) {
+            Log::error('Google OAuth Error: '.$e::class.' - '.$e->getMessage(), [
+                'message' => $e->getMessage(),
+                'exception' => $e::class,
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+                'query' => $request->query(),
+                'has_code' => $request->has('code'),
+                'has_error' => $request->has('error'),
+            ]);
 
             return redirect()->route('login')
                 ->withErrors(['email' => 'Terjadi kesalahan saat autentikasi dengan Google. Silakan coba lagi.']);

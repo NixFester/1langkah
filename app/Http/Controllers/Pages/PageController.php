@@ -29,6 +29,7 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -456,7 +457,9 @@ class PageController extends Controller
 
     public function detailKursus(int $id): View
     {
-        $course = $this->catalog->course($id) ?? $this->catalog->courses()[0];
+        $course = $this->catalog->course($id) ?? Arr::first($this->catalog->courses());
+
+        abort_if($course === null, 404, 'Kursus tidak ditemukan.');
 
         // Get gallery photos from database (pictures relationship)
         $courseModel = Course::with(['pictures', 'chapters.videos', 'chapters.resources'])->find($id);
@@ -631,7 +634,9 @@ class PageController extends Controller
 
     public function detailOnlineBootcamp(int $id): View
     {
-        $bootcamp = $this->catalog->onlineBootcamp($id) ?? $this->catalog->bootcamps()['online'][0];
+        $bootcamp = $this->catalog->onlineBootcamp($id) ?? Arr::first($this->catalog->bootcamps()['online'] ?? []);
+
+        abort_if($bootcamp === null, 404, 'Bootcamp online tidak ditemukan.');
         $isEnrolled = auth()->check() && $this->isUserEnrolled(auth()->id(), 'online', $bootcamp['id']);
 
         // Get actual enrollment count from database
@@ -672,7 +677,9 @@ class PageController extends Controller
 
     public function detailOfflineBootcamp(int $id): View
     {
-        $bootcamp = $this->catalog->offlineBootcamp($id) ?? $this->catalog->bootcamps()['offline'][0];
+        $bootcamp = $this->catalog->offlineBootcamp($id) ?? Arr::first($this->catalog->bootcamps()['offline'] ?? []);
+
+        abort_if($bootcamp === null, 404, 'Bootcamp offline tidak ditemukan.');
         $isEnrolled = auth()->check() && $this->isUserEnrolled(auth()->id(), 'offline', $bootcamp['id']);
 
         // Get actual enrollment count from database
@@ -864,7 +871,10 @@ class PageController extends Controller
         }
 
         if (! $item) {
-            $course = $this->catalog->courses()[0];
+            $course = Arr::first($this->catalog->courses());
+
+            abort_if($course === null, 404, 'Item pembayaran tidak ditemukan.');
+
             $item = $course + ['kind' => 'course'];
         }
 
