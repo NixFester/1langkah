@@ -135,6 +135,12 @@
                 {{ $promoCodes->count() }}
             </span>
         </button>
+
+        <a href="{{ route('admin.siap.pusat.dashboard') }}"
+            class="flex-1 min-w-[160px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all text-gray-600 hover:bg-gray-100 hover:text-gray-900">
+            <x-icon name="grid" class="w-4 h-4" />
+            <span>Pusat SIAP (Voucher &amp; Batch)</span>
+        </a>
     </div>
 
     <x-flash-messages />

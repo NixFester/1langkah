@@ -131,11 +131,15 @@
             <!-- Promo Code Card -->
             <div class="rounded-2xl border border-stone-200 bg-white p-6">
                 <h2 class="font-display text-base font-semibold text-[#292C33]">
-                    Kode Diskon / Promo <span class="text-xs font-normal text-slate-400">(Opsional)</span>
+                    Kode Voucher <span class="text-xs font-normal text-slate-400">(Opsional)</span>
                 </h2>
+                <p class="mt-1 text-xs leading-5 text-slate-500">
+                    Punya kode voucher? Masukkan di bawah. Harga hanya berubah menjadi harga final
+                    setelah kode dinyatakan valid.
+                </p>
                 <div class="mt-3 flex flex-col gap-2.5 sm:flex-row">
                     <input type="text" x-model="promoInput" @keydown.enter.prevent="applyPromoCode()"
-                        placeholder="Masukkan kode voucher / promo"
+                        placeholder="Masukkan kode voucher"
                         class="min-h-12 flex-1 rounded-xl border border-stone-300 bg-stone-50 px-4 text-sm font-bold uppercase tracking-wider text-stone-900 focus:border-red-600 focus:bg-white focus:outline-none">
                     <button type="button" @click="applyPromoCode()" :disabled="loadingPromo"
                         class="min-h-12 cursor-pointer rounded-xl bg-stone-900 px-5 text-sm font-semibold text-white hover:bg-black disabled:opacity-50">
@@ -172,20 +176,13 @@
 
             <div class="space-y-3 text-sm">
                 <p class="flex justify-between text-slate-600">
-                    <span>Harga normal</span>
+                    <span>Harga</span>
                     <span>Rp{{ number_format($normalPrice, 0, ',', '.') }}</span>
                 </p>
 
-                @if($normalPrice > $promoPrice)
-                    <p class="flex justify-between text-green-700">
-                        <span>Diskon spesial</span>
-                        <span>−Rp{{ number_format($normalPrice - $promoPrice, 0, ',', '.') }}</span>
-                    </p>
-                @endif
-
                 <template x-if="promoDiscount > 0">
                     <p class="flex justify-between font-semibold text-emerald-700">
-                        <span>Kode Promo (<span x-text="appliedCode"></span>)</span>
+                        <span>Kode Voucher (<span x-text="appliedCode"></span>)</span>
                         <span x-text="formattedPromoDiscount"></span>
                     </p>
                 </template>
@@ -195,7 +192,7 @@
                     @if(! empty($isPaymentBypassAccount))
                         <span class="text-emerald-700">Rp0 (Bypass Simulasi)</span>
                     @else
-                        <span class="text-[#E50000]" x-text="formattedFinal">Rp{{ number_format($promoPrice, 0, ',', '.') }}</span>
+                        <span class="text-[#E50000]" x-text="formattedFinal">Rp{{ number_format($normalPrice, 0, ',', '.') }}</span>
                     @endif
                 </p>
             </div>
@@ -222,7 +219,7 @@
 @push('scripts')
 <script>
 function siapCheckout() {
-    const basePrice = {{ (int) $promoPrice }};
+    const basePrice = {{ (int) $normalPrice }};
     return {
         promoInput: '',
         appliedCode: '',

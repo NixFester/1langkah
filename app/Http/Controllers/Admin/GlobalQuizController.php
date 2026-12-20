@@ -37,7 +37,7 @@ class GlobalQuizController extends Controller
         }
 
         // Discount codes list
-        $promoCodes = PromoCode::latest()->get();
+        $promoCodes = PromoCode::store()->latest()->get();
 
         // Global Quiz Attempts (Results)
         $globalQuizIds = $globalQuizzes->pluck('id')->toArray();
@@ -160,6 +160,7 @@ class GlobalQuizController extends Controller
 
         $data['code'] = strtoupper(trim($data['code']));
         $data['is_active'] = true;
+        $data['channel'] = PromoCode::CHANNEL_STORE;
         $data['created_by'] = auth()->id();
 
         PromoCode::create($data);

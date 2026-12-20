@@ -40,7 +40,6 @@
             $topCategory = $topScore ? $categoriesBySlug->get($topScore['slug'] ?? '') : null;
             $dominantProfile = $attempt->dominant_profile ?? [];
             $isCombination = (bool) ($dominantProfile['is_combination'] ?? false);
-            $unlockPrice = $assessment?->unlock_price ?: 35000;
             $normalPrice = $assessment?->normal_price ?: 150000;
             $checkoutUrl = route('siap.checkout', [
                 'product' => 'assessment_full',
@@ -86,13 +85,22 @@
                     <strong>{{ $attempt->is_full_unlocked ? 'FULL RESULT UNLOCKED' : 'Hasil eksplorasi awal' }}</strong>
                 </p>
             </div>
-            @if($certificate)
-                <a href="{{ route('siap.certificates.print', $certificate) }}" target="_blank"
-                    class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-stone-200 bg-white px-4 py-2 text-sm font-semibold text-stone-800 shadow-sm hover:bg-stone-50">
-                    <x-icon name="award" class="h-4 w-4 text-[#E50000]" />
-                    <span>Lihat Sertifikat Asesmen</span>
-                </a>
-            @endif
+            <div class="flex flex-wrap items-center gap-2.5">
+                @if($attempt->is_full_unlocked)
+                    <a href="{{ route('siap.results.pdf', $attempt) }}" target="_blank"
+                        class="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#E50000] px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-red-700">
+                        <x-icon name="document" class="h-4 w-4" />
+                        <span>Unduh PDF Hasil</span>
+                    </a>
+                @endif
+                @if($certificate)
+                    <a href="{{ route('siap.certificates.print', $certificate) }}" target="_blank"
+                        class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-stone-200 bg-white px-4 py-2 text-sm font-semibold text-stone-800 shadow-sm hover:bg-stone-50">
+                        <x-icon name="award" class="h-4 w-4 text-[#E50000]" />
+                        <span>Lihat Sertifikat Asesmen</span>
+                    </a>
+                @endif
+            </div>
         </div>
 
         <!-- Main Chart + Dominant #1 Highlight -->
@@ -202,6 +210,28 @@
                         <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="10" width="12" height="12" rx="2"/><path d="M8 10V6a4 4 0 0 1 8 0v4"/></svg>
                         <span>Lihat Hasil Lengkap</span>
                     </button>
+
+                    <div class="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+                        <h3 class="text-sm font-semibold text-[#292C33]">Punya Kode dari Sekolah?</h3>
+                        <p class="mt-1 text-xs leading-5 text-slate-600">
+                            Masukkan kode sekali pakai yang diberikan sekolah untuk membuka hasil lengkap, sertifikat digital, dan PDF hasil.
+                        </p>
+                        <form action="{{ route('siap.bulk.redeem') }}" method="POST" class="mt-3 space-y-2.5">
+                            @csrf
+                            <input type="hidden" name="attempt_id" value="{{ $attempt->id }}">
+                            <div class="flex gap-2">
+                                <input type="text" name="code" value="{{ old('code') }}" required placeholder="BLK-XXXX-XXXX"
+                                    class="min-w-0 flex-1 rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 font-mono text-xs font-semibold uppercase tracking-wider text-stone-800 outline-none focus:border-red-600 focus:bg-white">
+                                <button type="submit"
+                                    class="shrink-0 cursor-pointer rounded-xl bg-[#292C33] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-stone-900">
+                                    Tukar Kode
+                                </button>
+                            </div>
+                            @error('code')
+                                <p class="text-xs text-red-600">{{ $message }}</p>
+                            @enderror
+                        </form>
+                    </div>
                 @endif
             </div>
         </div>
@@ -430,9 +460,11 @@
                         Bahan refleksi, bukan penentu mutlak masa depanmu.
                     </p>
                     <div class="my-6 flex flex-wrap items-baseline gap-3">
-                        <strong class="font-display text-3xl text-red-600">Rp{{ number_format($unlockPrice, 0, ',', '.') }}</strong>
-                        <span class="text-sm text-slate-600 line-through">Rp{{ number_format($normalPrice, 0, ',', '.') }}</span>
+                        <strong class="font-display text-3xl text-red-600">Rp{{ number_format($normalPrice, 0, ',', '.') }}</strong>
                     </div>
+                    <p class="mb-6 text-sm leading-6 text-slate-600">
+                        Punya kode voucher? Masukkan kode voucher saat checkout untuk mendapatkan harga akhir yang lebih rendah.
+                    </p>
                     <div class="flex flex-wrap justify-end gap-3">
                         <button type="button" @click="showUpgrade = false"
                             class="min-h-12 cursor-pointer rounded-xl border border-stone-200 bg-white px-5 py-3 text-sm font-semibold text-stone-800 hover:bg-stone-50">
@@ -440,7 +472,7 @@
                         </button>
                         <a href="{{ $checkoutUrl }}"
                             class="inline-flex min-h-12 items-center justify-center rounded-xl bg-[#E50000] px-6 py-3 text-sm font-semibold text-white transition hover:bg-red-700">
-                            Buka Hasil Lengkap – Rp{{ number_format($unlockPrice, 0, ',', '.') }}
+                            Buka Hasil Lengkap – Rp{{ number_format($normalPrice, 0, ',', '.') }}
                         </a>
                     </div>
                 </div>

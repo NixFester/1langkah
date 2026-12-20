@@ -23,6 +23,8 @@ class PromoCode extends Model
         'name',
         'type',
         'value',
+        'channel',
+        'product_type',
         'max_uses',
         'used_count',
         'min_purchase',
@@ -54,7 +56,26 @@ class PromoCode extends Model
      * Type constants
      */
     public const TYPE_PERCENTAGE = 'percentage';
+
     public const TYPE_FIXED = 'fixed_amount';
+
+    public const TYPE_FINAL_PRICE = 'final_price';
+
+    /**
+     * Channel constants
+     */
+    public const CHANNEL_STORE = 'store';
+
+    public const CHANNEL_SIAP = 'siap';
+
+    /**
+     * Product type SIAP yang bisa diberi kode harga final
+     */
+    public const PRODUCT_ASSESSMENT_FULL = 'assessment_full';
+
+    public const PRODUCT_SUPER_FINGER = 'super_finger';
+
+    public const PRODUCT_BUNDLE_SIAP = 'bundle_siap';
 
     /**
      * Relasi ke user yang membuat promo
@@ -79,8 +100,24 @@ class PromoCode extends Model
     {
         return $query->where(function ($q) {
             $q->whereNull('expires_at')
-              ->orWhere('expires_at', '>=', now()->toDateString());
+                ->orWhere('expires_at', '>=', now()->toDateString());
         });
+    }
+
+    /**
+     * Scope: promo milik channel SIAP
+     */
+    public function scopeSiap($query)
+    {
+        return $query->where('channel', self::CHANNEL_SIAP);
+    }
+
+    /**
+     * Scope: promo milik channel toko kursus (marketing)
+     */
+    public function scopeStore($query)
+    {
+        return $query->where('channel', self::CHANNEL_STORE);
     }
 
     /**
@@ -90,7 +127,7 @@ class PromoCode extends Model
     {
         return $query->where(function ($q) {
             $q->whereNull('starts_at')
-              ->orWhere('starts_at', '<=', now()->toDateString());
+                ->orWhere('starts_at', '<=', now()->toDateString());
         });
     }
 
@@ -102,7 +139,7 @@ class PromoCode extends Model
         return $query->active()->valid()->started()
             ->where(function ($q) {
                 $q->whereNull('max_uses')
-                  ->orWhereColumn('used_count', '<', 'max_uses');
+                    ->orWhereColumn('used_count', '<', 'max_uses');
             });
     }
 
@@ -111,7 +148,7 @@ class PromoCode extends Model
      */
     public function isValid(): bool
     {
-        if (!$this->is_active) {
+        if (! $this->is_active) {
             return false;
         }
 
@@ -135,7 +172,7 @@ class PromoCode extends Model
      */
     public function calculateDiscount(float $price): float
     {
-        if (!$this->isValid()) {
+        if (! $this->isValid()) {
             return 0;
         }
 
@@ -143,7 +180,7 @@ class PromoCode extends Model
             return 0;
         }
 
-        $discount = match($this->type) {
+        $discount = match ($this->type) {
             self::TYPE_PERCENTAGE => ($price * $this->value) / 100,
             self::TYPE_FIXED => $this->value,
             default => 0,
@@ -159,6 +196,40 @@ class PromoCode extends Model
     }
 
     /**
+     * Hitung harga final untuk kode voucher bertipe "harga final".
+     *
+     * Nilai promo adalah harga final (bukan nominal diskon), dan tidak boleh
+     * melebihi harga normal produk.
+     */
+    public function calculateFinalPrice(float $price): float
+    {
+        if ($this->type !== self::TYPE_FINAL_PRICE) {
+            return $price;
+        }
+
+        return min((float) $this->value, $price);
+    }
+
+    /**
+     * Cek apakah kode ini berlaku untuk produk SIAP tertentu.
+     *
+     * Kode harus berasal dari channel SIAP. `product_type` kosong berarti
+     * berlaku untuk semua produk SIAP.
+     */
+    public function appliesToProduct(string $productType): bool
+    {
+        if ($this->channel !== self::CHANNEL_SIAP) {
+            return false;
+        }
+
+        if ($this->product_type === null || $this->product_type === '') {
+            return true;
+        }
+
+        return strcasecmp($this->product_type, $productType) === 0;
+    }
+
+    /**
      * Generate kode promo acak
      */
     public static function generateCode(int $length = 8): string
@@ -168,6 +239,7 @@ class PromoCode extends Model
         for ($i = 0; $i < $length; $i++) {
             $code .= $chars[random_int(0, strlen($chars) - 1)];
         }
+
         return $code;
     }
 
@@ -184,9 +256,10 @@ class PromoCode extends Model
      */
     public function getTypeLabelAttribute(): string
     {
-        return match($this->type) {
-            self::TYPE_PERCENTAGE => $this->value . '%',
-            self::TYPE_FIXED => 'Rp ' . number_format($this->value),
+        return match ($this->type) {
+            self::TYPE_PERCENTAGE => $this->value.'%',
+            self::TYPE_FIXED => 'Rp '.number_format($this->value),
+            self::TYPE_FINAL_PRICE => 'Rp '.number_format($this->value),
             default => $this->type,
         };
     }
@@ -196,9 +269,10 @@ class PromoCode extends Model
      */
     public function getUsagePercentageAttribute(): float
     {
-        if (!$this->max_uses) {
+        if (! $this->max_uses) {
             return 0;
         }
+
         return ($this->used_count / $this->max_uses) * 100;
     }
 
@@ -207,9 +281,10 @@ class PromoCode extends Model
      */
     public function getRemainingUsesAttribute(): ?int
     {
-        if (!$this->max_uses) {
+        if (! $this->max_uses) {
             return null;
         }
+
         return max(0, $this->max_uses - $this->used_count);
     }
 }

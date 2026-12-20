@@ -45,12 +45,16 @@ class SiapAssessmentSeeder extends Seeder
         PromoCode::whereRaw('UPPER(code) = ?', ['CONTOH'])->delete();
 
         $creatorId = User::first()?->id ?? 1;
+
+        // Kode voucher khusus channel SIAP (hanya berlaku di checkout SIAP).
         $promo = PromoCode::firstOrCreate(
-            ['code' => 'EDUCREATIVEFEST2026'],
+            ['code' => 'SIAPEDUCREATIVEFEST2026'],
             [
-                'name' => 'Voucher Edu Creative Fest 2026',
+                'name' => 'Voucher Edu Creative Fest 2026 (SIAP)',
                 'type' => PromoCode::TYPE_PERCENTAGE,
                 'value' => 50,
+                'channel' => PromoCode::CHANNEL_SIAP,
+                'product_type' => PromoCode::PRODUCT_ASSESSMENT_FULL,
                 'max_uses' => null,
                 'used_count' => 0,
                 'min_purchase' => 0,
@@ -62,9 +66,11 @@ class SiapAssessmentSeeder extends Seeder
 
         if (! $promo->wasRecentlyCreated) {
             $promo->update([
-                'name' => 'Voucher Edu Creative Fest 2026',
+                'name' => 'Voucher Edu Creative Fest 2026 (SIAP)',
                 'type' => PromoCode::TYPE_PERCENTAGE,
                 'value' => 50,
+                'channel' => PromoCode::CHANNEL_SIAP,
+                'product_type' => PromoCode::PRODUCT_ASSESSMENT_FULL,
                 'max_uses' => null,
                 'min_purchase' => 0,
                 'is_active' => true,

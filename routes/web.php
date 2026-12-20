@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\GlobalQuizController;
 use App\Http\Controllers\Admin\OptionController;
 use App\Http\Controllers\Admin\PictureController;
 use App\Http\Controllers\Admin\SiapAdminController;
+use App\Http\Controllers\Admin\SiapBulkBatchController;
 use App\Http\Controllers\Admin\SiapPusatController;
 use App\Http\Controllers\Admin\SiapSimulationAccountController;
 use App\Http\Controllers\Admin\SiapSimulationController;
@@ -57,7 +58,11 @@ $registerSiapPublicRoutes = function (): void {
     Route::get('/super-finger/local-demo', [SiapController::class, 'superFingerLocalDemo'])->name('super-finger.local-demo');
     Route::get('/super-finger/scan/{order?}', [SiapController::class, 'superFingerScan'])->name('super-finger.scan');
     Route::post('/super-finger/scan/{order}/save', [SiapController::class, 'saveSuperFingerScan'])->name('super-finger.save');
+    Route::get('/hasil/{attempt}/pdf', [SiapController::class, 'exportAttemptPdf'])->name('results.pdf');
     Route::get('/hasil/{attempt?}', [SiapController::class, 'results'])->name('results');
+    Route::post('/pakai-kode', [SiapController::class, 'redeemBulkCode'])
+        ->middleware('throttle:30,1')
+        ->name('bulk.redeem');
     Route::get('/sertifikat', [SiapController::class, 'certificates'])->name('certificates');
     Route::get('/sertifikat/{certificate}/cetak', [SiapController::class, 'printCertificate'])->name('certificates.print');
     Route::get('/asesmen/{assessment}', [SiapController::class, 'intro'])->name('intro');
@@ -150,6 +155,25 @@ $registerSiapAdminRoutes = function (): void {
     Route::post('/promos', [SiapAdminController::class, 'storePromo'])->name('promos.store');
     Route::post('/promos/{promo}/toggle', [SiapAdminController::class, 'togglePromo'])->name('promos.toggle');
     Route::delete('/promos/{promo}', [SiapAdminController::class, 'destroyPromo'])->name('promos.destroy');
+
+    // Batch bulk sekolah SIAP — khusus Admin SIAP
+    Route::middleware('admin:admin')->group(function (): void {
+        Route::get('/bulk', [SiapBulkBatchController::class, 'index'])->name('bulk.index');
+        Route::post('/bulk', [SiapBulkBatchController::class, 'store'])->name('bulk.store');
+        Route::get('/bulk/{batch}', [SiapBulkBatchController::class, 'show'])->name('bulk.show');
+        Route::patch('/bulk/{batch}', [SiapBulkBatchController::class, 'update'])->name('bulk.update');
+        Route::post('/bulk/{batch}/confirm-paid', [SiapBulkBatchController::class, 'confirmPaid'])->name('bulk.confirm-paid');
+        Route::get('/bulk/{batch}/csv', [SiapBulkBatchController::class, 'downloadCsv'])->name('bulk.csv');
+        Route::delete('/bulk/{batch}', [SiapBulkBatchController::class, 'destroy'])->name('bulk.destroy');
+    });
+
+    // Kode Voucher SIAP (tipe harga final, per produk) — khusus Admin SIAP
+    Route::middleware('admin:admin')->group(function (): void {
+        Route::get('/vouchers', [SiapAdminController::class, 'vouchers'])->name('vouchers.index');
+        Route::post('/vouchers', [SiapAdminController::class, 'storeVoucher'])->name('vouchers.store');
+        Route::post('/vouchers/{promo}/toggle', [SiapAdminController::class, 'toggleVoucher'])->name('vouchers.toggle');
+        Route::delete('/vouchers/{promo}', [SiapAdminController::class, 'destroyVoucher'])->name('vouchers.destroy');
+    });
     Route::get('/results/export-csv', [SiapAdminController::class, 'exportCsv'])->name('results.export-csv');
     Route::get('/results/export-pdf', [SiapAdminController::class, 'exportPdf'])->name('results.export-pdf');
 

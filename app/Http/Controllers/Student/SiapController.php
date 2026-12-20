@@ -8,12 +8,14 @@ use App\Models\PaymentTransaction;
 use App\Models\PromoCode;
 use App\Models\SiapAssessment;
 use App\Models\SiapAttempt;
+use App\Models\SiapBulkBatchItem;
 use App\Models\SiapOrder;
 use App\Models\TestAttempt;
 use App\Models\User;
 use App\Services\AchievementService;
 use App\Services\Payment\Drivers\XenditPaymentDriver;
 use App\Services\Payment\PaymentService;
+use App\Services\Siap\SiapParticipantAuthService;
 use App\Services\SiapAssessmentService;
 use App\Services\SiapSimulationService;
 use App\Services\SuperFingerService;
@@ -24,6 +26,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
@@ -388,7 +391,7 @@ class SiapController extends Controller
             'dominant_profile' => $computed['dominant_profile'],
             'is_full_unlocked' => $isUnlocked,
             'unlocked_at' => $isUnlocked ? now() : null,
-            'payment_amount' => $isUnlocked ? ($assessment->unlock_price ?: 35000) : 0,
+            'payment_amount' => $isUnlocked ? $this->resolvePaidAmount($draft, $assessment) : 0,
             'time_spent_seconds' => $timeSpent,
             'auto_submitted' => false,
             'started_at' => $draft?->started_at ?? now()->subSeconds($timeSpent),
@@ -690,6 +693,230 @@ class SiapController extends Controller
     }
 
     /**
+     * Tukar kode bulk sekolah sekali pakai untuk membuka hasil lengkap & sertifikat.
+     */
+    public function redeemBulkCode(Request $request): RedirectResponse
+    {
+        $user = Auth::user();
+        $participant = $user ? null : app(SiapParticipantAuthService::class)->currentParticipant();
+
+        if (! $user && ! $participant) {
+            return redirect()->route('signup')
+                ->with('info', 'Silakan daftar atau masuk akun terlebih dahulu sebelum menukar kode peserta.');
+        }
+
+        $validated = $request->validate([
+            'code' => 'required|string|max:32',
+            'attempt_id' => 'nullable|integer',
+        ], [
+            'code.required' => 'Masukkan kode peserta terlebih dahulu.',
+        ]);
+
+        $code = strtoupper(trim($validated['code']));
+
+        $item = SiapBulkBatchItem::with(['batch', 'assessment', 'order'])
+            ->where('code', $code)
+            ->first();
+
+        if (! $item) {
+            return back()->withInput()
+                ->with('error', "Kode {$code} tidak ditemukan. Pastikan kode yang dimasukkan sudah benar.");
+        }
+
+        if ($item->status === SiapBulkBatchItem::STATUS_USED || $item->used_at !== null) {
+            return back()->withInput()
+                ->with('error', "Kode {$code} sudah pernah digunakan. Satu kode hanya berlaku satu kali.");
+        }
+
+        if (! $item->isUsable() || ! $item->batch?->isPaid()) {
+            return back()->withInput()
+                ->with('error', "Kode {$code} belum aktif atau pembayaran batch belum dikonfirmasi.");
+        }
+
+        if (! empty($validated['attempt_id'])) {
+            $attempt = SiapAttempt::with('assessment')->find((int) $validated['attempt_id']);
+
+            if (! $attempt) {
+                return back()->withInput()
+                    ->with('error', 'Data hasil asesmen tidak ditemukan.');
+            }
+
+            if ($user) {
+                if (! $this->actorOwns($attempt, $user, $this->getGuestToken())) {
+                    abort(403);
+                }
+            } elseif ((int) $attempt->siap_participant_id !== (int) $participant->id) {
+                abort(403);
+            }
+
+            if (! $attempt->isCompleted()) {
+                return back()->withInput()
+                    ->with('error', 'Selesaikan asesmen terlebih dahulu sebelum menukar kode.');
+            }
+
+            if ($item->siap_assessment_id !== null && (int) $attempt->siap_assessment_id !== (int) $item->siap_assessment_id) {
+                $expectedTitle = $item->assessment?->title ?? 'asesmen lain';
+
+                return back()->withInput()
+                    ->with('error', "Kode ini diperuntukkan untuk asesmen {$expectedTitle}, tidak sesuai dengan asesmen yang sedang Anda buka.");
+            }
+        } else {
+            $attemptQuery = SiapAttempt::with('assessment')
+                ->where('status', SiapAttempt::STATUS_COMPLETED);
+
+            if ($user) {
+                $attemptQuery->where('user_id', $user->id);
+            } else {
+                $attemptQuery->where('siap_participant_id', $participant->id);
+            }
+
+            if ($item->siap_assessment_id !== null) {
+                $attemptQuery->where('siap_assessment_id', $item->siap_assessment_id);
+            }
+
+            $attempt = $attemptQuery->latest('completed_at')->first();
+
+            if (! $attempt) {
+                $expectedTitle = $item->assessment?->title ?? 'SIAP';
+
+                return back()->withInput()
+                    ->with('error', "Anda belum menyelesaikan asesmen {$expectedTitle} yang sesuai dengan kode ini. Selesaikan asesmen terlebih dahulu.");
+            }
+        }
+
+        $candidateNames = $user
+            ? [$attempt->participant_name, $user->name]
+            : [$attempt->participant_name, $participant->full_name];
+
+        if (! $item->matchesParticipantName(...$candidateNames)) {
+            return back()->withInput()
+                ->with('error', 'Kode ini terdaftar atas nama lain dan tidak cocok dengan nama peserta Anda.');
+        }
+
+        $alreadyUnlocked = $participant
+            ? ($attempt->is_full_unlocked && $attempt->is_shared_with_participant)
+            : $attempt->is_full_unlocked;
+
+        if ($alreadyUnlocked) {
+            return back()->with('info', 'Hasil lengkap untuk asesmen ini sudah terbuka. Kode Anda belum terpakai.');
+        }
+
+        $redeemed = DB::transaction(function () use ($item, $attempt, $user, $participant): ?SiapOrder {
+            $lockedItem = SiapBulkBatchItem::with('batch')
+                ->whereKey($item->id)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $lockedItem || ! $lockedItem->isUsable() || ! $lockedItem->batch?->isPaid()) {
+                return null;
+            }
+
+            $assessment = $attempt->assessment;
+            $normalPrice = (int) ($assessment?->normal_price ?? 150000);
+            $finalPrice = (int) $lockedItem->batch->price_per_seat_idr;
+            $discountAmount = max(0, $normalPrice - $finalPrice);
+
+            $orderPayload = [
+                'user_id' => $user?->id ?? $attempt->user_id,
+                'siap_assessment_id' => $attempt->siap_assessment_id,
+                'siap_attempt_id' => $attempt->id,
+                'participant_name' => $attempt->participant_name ?? $user?->name ?? $participant?->full_name ?? $lockedItem->participant_name,
+                'email' => $attempt->google_email ?? $user?->email ?? $participant?->email ?? '-',
+                'parent_whatsapp' => Str::limit($attempt->whatsapp ?? $user?->phone ?? $participant?->phone ?? '-', 32, ''),
+                'parental_consent' => true,
+            ];
+
+            $order = $lockedItem->siap_order_id ? SiapOrder::find($lockedItem->siap_order_id) : null;
+
+            if ($order) {
+                $order->update($orderPayload);
+            } else {
+                $order = SiapOrder::create(array_merge($orderPayload, [
+                    'product_type' => SiapOrder::PRODUCT_ASSESSMENT_FULL,
+                    'product_name' => 'Asesmen Lengkap SIAP — '.($assessment?->title ?? 'SIAP').' ('.$lockedItem->batch->school_name.')',
+                    'payment_method' => 'manual_bulk',
+                    'normal_price' => $normalPrice,
+                    'discount_amount' => $discountAmount,
+                    'final_price' => $finalPrice,
+                    'status' => SiapOrder::STATUS_PAID,
+                    'paid_at' => $lockedItem->batch->paid_at ?? now(),
+                ]));
+            }
+
+            $lockedItem->siap_order_id = $order->id;
+            if ($user) {
+                $lockedItem->markUsed($user);
+            } else {
+                $lockedItem->forceFill([
+                    'status' => SiapBulkBatchItem::STATUS_USED,
+                    'used_at' => now(),
+                    'used_by_user_id' => null,
+                    'siap_order_id' => $order->id,
+                ])->save();
+            }
+
+            return $order;
+        });
+
+        if (! $redeemed) {
+            return back()->withInput()
+                ->with('error', "Kode {$code} sudah pernah digunakan. Satu kode hanya berlaku satu kali.");
+        }
+
+        $this->siapService->fulfillPaidOrder($redeemed);
+
+        if ($participant) {
+            $attempt->update([
+                'is_full_unlocked' => true,
+                'unlocked_at' => $attempt->unlocked_at ?? now(),
+                'is_shared_with_participant' => true,
+                'shared_at' => $attempt->shared_at ?? now(),
+            ]);
+            $this->siapService->issueCertificateIfEligible($attempt->fresh());
+
+            return redirect()->route('siap.participant.report', $attempt)
+                ->with('success', "Kode {$code} berhasil digunakan! Hasil lengkap dan sertifikat Anda sudah terbuka.");
+        }
+
+        return redirect()->route('siap.results', $attempt)
+            ->with('success', "Kode {$code} berhasil digunakan! Hasil lengkap, sertifikat digital, dan PDF hasil Anda sudah terbuka.");
+    }
+
+    /**
+     * Halaman cetak / simpan PDF hasil lengkap asesmen untuk peserta.
+     */
+    public function exportAttemptPdf(SiapAttempt $attempt): View|RedirectResponse
+    {
+        $user = Auth::user();
+        $guestToken = $this->getGuestToken();
+        $participant = $user ? null : app(SiapParticipantAuthService::class)->currentParticipant();
+
+        $isOwned = $this->actorOwns($attempt, $user, $guestToken)
+            || ($participant !== null && (int) $attempt->siap_participant_id === (int) $participant->id);
+
+        abort_unless($isOwned, 403);
+
+        if (! $attempt->isCompleted() || ! $attempt->is_full_unlocked) {
+            return redirect()->route('siap.results', $attempt)
+                ->with('error', 'PDF hasil lengkap hanya tersedia setelah hasil asesmen terbuka.');
+        }
+
+        $attempt->load(['assessment.categories', 'user', 'certificate']);
+        $scores = $attempt->scores ?? [];
+        $categoriesBySlug = $attempt->assessment?->categories?->keyBy('slug') ?? collect();
+        $recommendations = $this->siapService->buildRecommendations($attempt->assessment, $scores);
+        $certificate = $attempt->certificate ?: $this->siapService->issueCertificateIfEligible($attempt);
+
+        return view('exports.siap-attempt-pdf', compact(
+            'attempt',
+            'scores',
+            'categoriesBySlug',
+            'recommendations',
+            'certificate'
+        ));
+    }
+
+    /**
      * Checkout Page for SIAP Products (`assessment_full`, `super_finger`, `bundle_siap`).
      */
     public function checkout(Request $request, string $product): View|RedirectResponse
@@ -702,7 +929,7 @@ class SiapController extends Controller
             return redirect()->route('siap.index')->with('error', 'Produk asesmen tidak ditemukan.');
         }
 
-        $activePromos = PromoCode::available()->latest()->take(5)->get();
+        $activePromos = PromoCode::siap()->available()->latest()->take(5)->get();
 
         $lastAttemptInfo = $this->scopeActor(SiapAttempt::query(), $user, $guestToken)
             ->whereNotNull('participant_name')
@@ -715,7 +942,6 @@ class SiapController extends Controller
             'productName' => $resolved['name'],
             'productSubtitle' => $resolved['subtitle'],
             'normalPrice' => $resolved['normal_price'],
-            'promoPrice' => $resolved['promo_price'],
             'assessment' => $resolved['assessment'],
             'attempt' => $resolved['attempt'],
             'activePromos' => $activePromos,
@@ -737,7 +963,7 @@ class SiapController extends Controller
         }
 
         $code = strtoupper(trim((string) $request->input('promo_code')));
-        $basePrice = (float) $resolved['promo_price'];
+        $basePrice = (float) $resolved['normal_price'];
 
         if ($code === '') {
             return response()->json([
@@ -754,6 +980,13 @@ class SiapController extends Controller
             ], 422);
         }
 
+        if (! $promo->appliesToProduct($product)) {
+            return response()->json([
+                'valid' => false,
+                'message' => 'Kode voucher ini tidak berlaku untuk produk yang dipilih.',
+            ], 422);
+        }
+
         if ($promo->min_purchase && $basePrice < (float) $promo->min_purchase) {
             return response()->json([
                 'valid' => false,
@@ -761,8 +994,13 @@ class SiapController extends Controller
             ], 422);
         }
 
-        $discount = (int) round($promo->calculateDiscount($basePrice));
-        $finalPrice = max(0, (int) $basePrice - $discount);
+        if ($promo->type === PromoCode::TYPE_FINAL_PRICE) {
+            $finalPrice = (int) round($promo->calculateFinalPrice($basePrice));
+            $discount = max(0, (int) $basePrice - $finalPrice);
+        } else {
+            $discount = (int) round($promo->calculateDiscount($basePrice));
+            $finalPrice = max(0, (int) $basePrice - $discount);
+        }
 
         return response()->json([
             'valid' => true,
@@ -803,24 +1041,51 @@ class SiapController extends Controller
 
         $isSimulation = session()->has('siap_simulation');
         $isPaymentBypass = (bool) ($user && $user->hasSiapPaymentBypass());
-        $basePrice = (float) $resolved['promo_price'];
+        $basePrice = (float) $resolved['normal_price'];
         $code = strtoupper(trim((string) ($validated['promo_code'] ?? '')));
         $promoDiscount = 0;
         $appliedPromo = null;
 
         if (! $isPaymentBypass && $code !== '') {
             $promo = PromoCode::whereRaw('UPPER(code) = ?', [$code])->first();
-            if ($promo && $promo->isValid() && (! $promo->min_purchase || $basePrice >= (float) $promo->min_purchase)) {
+            $redirectParams = array_filter([
+                'product' => $product,
+                'assessment' => $resolved['assessment']?->id,
+                'attempt' => $resolved['attempt']?->id,
+            ]);
+
+            if (! $promo || ! $promo->isValid()) {
+                return redirect()->route('siap.checkout', $redirectParams)
+                    ->with('error', 'Kode voucher tidak ditemukan atau sudah tidak berlaku.');
+            }
+
+            if (! $promo->appliesToProduct($product)) {
+                return redirect()->route('siap.checkout', $redirectParams)
+                    ->with('error', 'Kode voucher ini tidak berlaku untuk produk yang dipilih.');
+            }
+
+            if ($promo->min_purchase && $basePrice < (float) $promo->min_purchase) {
+                return redirect()->route('siap.checkout', $redirectParams)
+                    ->with('error', 'Minimal transaksi untuk kode ini adalah Rp'.number_format((float) $promo->min_purchase, 0, ',', '.').'.');
+            }
+
+            if ($promo->type === PromoCode::TYPE_FINAL_PRICE) {
+                $finalPrice = (int) round($promo->calculateFinalPrice($basePrice));
+                $promoDiscount = max(0, (int) $basePrice - $finalPrice);
+            } else {
                 $promoDiscount = (int) round($promo->calculateDiscount($basePrice));
-                $appliedPromo = $promo;
-                if (! $isSimulation) {
-                    $promo->incrementUsage();
-                }
+            }
+
+            $appliedPromo = $promo;
+            if (! $isSimulation) {
+                $promo->incrementUsage();
             }
         }
 
         $finalAmount = $isPaymentBypass ? 0 : max(0, (int) $basePrice - $promoDiscount);
-        $totalDiscount = max(0, (int) $resolved['normal_price'] - $finalAmount);
+        $totalDiscount = $isPaymentBypass
+            ? (int) $resolved['normal_price']
+            : $promoDiscount;
         $paymentMethod = $isPaymentBypass
             ? 'qr_simulation_bypass'
             : ($finalAmount === 0 ? 'promo' : ($isSimulation ? 'xendit_sandbox' : config('payment.driver', 'xendit')));
@@ -1034,9 +1299,35 @@ class SiapController extends Controller
     }
 
     /**
+     * Nominal yang benar-benar dibayar untuk sebuah attempt.
+     *
+     * Diambil dari order SIAP berstatus paid. Bila order belum ada (misalnya
+     * peserta sudah punya akses dari sebelumnya), memakai harga normal produk.
+     */
+    private function resolvePaidAmount(?SiapAttempt $attempt, SiapAssessment $assessment): int
+    {
+        $paidOrder = $attempt
+            ? SiapOrder::where('siap_attempt_id', $attempt->id)
+                ->where('status', SiapOrder::STATUS_PAID)
+                ->latest('id')
+                ->first()
+            : null;
+
+        if ($paidOrder) {
+            return (int) $paidOrder->final_price;
+        }
+
+        return (int) ($assessment->normal_price ?: 150000);
+    }
+
+    /**
      * Resolve product pricing & context for SIAP checkout.
      *
-     * @return array{name: string, subtitle: string, normal_price: int, promo_price: int, assessment: ?SiapAssessment, attempt: ?SiapAttempt}|null
+     * `normal_price` adalah satu-satunya harga produk. Harga akhir hanya bisa
+     * lebih rendah melalui kode voucher bertipe "harga final" (lihat
+     * {@see applyPromo()} dan {@see processCheckout()}).
+     *
+     * @return array{name: string, subtitle: string, normal_price: int, assessment: ?SiapAssessment, attempt: ?SiapAttempt}|null
      */
     private function resolveCheckoutProduct(Request $request, string $product, ?User $user, string $guestToken): ?array
     {
@@ -1061,7 +1352,6 @@ class SiapController extends Controller
                 'name' => $assessment->title.' – Full Result',
                 'subtitle' => 'Buka seluruh diagram dominasi, analisis lengkap setiap dimensi, rekomendasi belajar-karier, dan Sertifikat Asesmen SIAP.',
                 'normal_price' => (int) ($assessment->normal_price ?: 150000),
-                'promo_price' => (int) ($assessment->unlock_price ?: 35000),
                 'assessment' => $assessment,
                 'attempt' => $attempt,
             ];
@@ -1072,7 +1362,6 @@ class SiapController extends Controller
                 'name' => 'Super Finger Assessment',
                 'subtitle' => 'Analisis sidik jari di lokasi mitra resmi 1Langkah. Kode redeem diterbitkan otomatis setelah pembayaran.',
                 'normal_price' => $pricing['super_finger_normal'],
-                'promo_price' => $pricing['super_finger_promo'],
                 'assessment' => null,
                 'attempt' => null,
             ];
@@ -1088,7 +1377,6 @@ class SiapController extends Controller
                 'name' => 'Paket Lengkap SIAP',
                 'subtitle' => 'Paket lengkap: Full Result asesmen, Super Finger redeem code, sertifikat & merchandise, 1 sesi mentoring (2 jam), mapping karier-akademisi, dan voucher kursus.',
                 'normal_price' => $pricing['bundle_price'],
-                'promo_price' => $pricing['bundle_price'],
                 'assessment' => $attempt?->assessment,
                 'attempt' => $attempt,
             ];

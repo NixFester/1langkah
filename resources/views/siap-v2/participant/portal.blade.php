@@ -39,6 +39,16 @@
     </header>
 
     <main class="mx-auto max-w-6xl p-4 py-7 sm:p-6 sm:py-9">
+        @if (session('success'))
+            <div class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{{ session('success') }}</div>
+        @endif
+        @if (session('error'))
+            <div class="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{{ session('error') }}</div>
+        @endif
+        @if (session('info'))
+            <div class="mb-4 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">{{ session('info') }}</div>
+        @endif
+
         <div class="mb-7 rounded-2xl bg-[var(--ink)] p-6 text-white sm:p-8">
             <p class="text-sm font-semibold text-[var(--brand-light)]">Halo, {{ $participant->full_name }}</p>
             <div class="mt-2 flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
@@ -53,6 +63,24 @@
                     <b class="break-all text-sm tracking-widest">{{ $participant->activation_code }}</b>
                 </div>
             </div>
+        </div>
+
+        <div class="card mb-6 p-5">
+            <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                    <h2 class="text-sm font-bold text-[var(--ink)]">Punya Kode dari Sekolah?</h2>
+                    <p class="mt-1 text-xs text-slate-500">Masukkan kode sekali pakai dari sekolah untuk membuka hasil lengkap dan sertifikat digital.</p>
+                </div>
+                <form action="{{ route('siap.bulk.redeem') }}" method="POST" class="flex w-full gap-2 sm:w-auto">
+                    @csrf
+                    <input type="text" name="code" value="{{ old('code') }}" required placeholder="BLK-XXXX-XXXX"
+                        class="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 font-mono text-xs font-semibold uppercase tracking-wider outline-none focus:border-[var(--brand)] focus:bg-white sm:w-48">
+                    <button type="submit" class="btn-primary shrink-0">Tukar Kode</button>
+                </form>
+            </div>
+            @error('code')
+                <p class="mt-2 text-xs text-red-600">{{ $message }}</p>
+            @enderror
         </div>
 
         <div class="mb-5 grid grid-cols-2 gap-3 sm:hidden">

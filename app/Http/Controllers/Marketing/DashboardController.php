@@ -25,9 +25,9 @@ class DashboardController extends Controller
     {
         // Statistik promo
         $promoStats = [
-            'total' => PromoCode::count(),
-            'active' => PromoCode::active()->valid()->count(),
-            'used_today' => PromoCode::whereDate('updated_at', today())->count(),
+            'total' => PromoCode::store()->count(),
+            'active' => PromoCode::store()->active()->valid()->count(),
+            'used_today' => PromoCode::store()->whereDate('updated_at', today())->count(),
         ];
 
         // Statistik siswa baru
@@ -46,14 +46,14 @@ class DashboardController extends Controller
         ];
 
         // Promo codes aktif
-        $activePromos = PromoCode::active()->valid()->started()
+        $activePromos = PromoCode::store()->active()->valid()->started()
             ->with('creator')
             ->latest()
             ->take(5)
             ->get();
 
         // Top promo codes (paling banyak digunakan)
-        $topPromos = PromoCode::where('used_count', '>', 0)
+        $topPromos = PromoCode::store()->where('used_count', '>', 0)
             ->orderByDesc('used_count')
             ->take(5)
             ->get();
@@ -94,7 +94,7 @@ class DashboardController extends Controller
      */
     public function promoCodes(): View
     {
-        $promos = PromoCode::with('creator')
+        $promos = PromoCode::store()->with('creator')
             ->when(request('status'), function ($query, $status) {
                 if ($status === 'active') {
                     $query->active()->valid()->started();
@@ -141,6 +141,7 @@ class DashboardController extends Controller
 
         $data['created_by'] = auth()->id();
         $data['is_active'] = true;
+        $data['channel'] = PromoCode::CHANNEL_STORE;
 
         $promo = PromoCode::create($data);
 

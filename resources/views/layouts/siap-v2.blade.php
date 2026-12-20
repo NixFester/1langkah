@@ -67,6 +67,8 @@
                         ['route' => 'admin.siap.pusat.catalog', 'label' => 'Assessment Library', 'match' => 'admin.siap.pusat.catalog*'],
                         ['route' => 'admin.siap.pusat.packages', 'label' => 'Paket & Token', 'match' => 'admin.siap.pusat.packages*'],
                         ['route' => 'admin.siap.pusat.transactions', 'label' => 'Transaksi & Hasil', 'match' => 'admin.siap.pusat.transactions*'],
+                        ['route' => 'admin.siap.vouchers.index', 'label' => 'Kode Voucher', 'match' => 'admin.siap.vouchers.*'],
+                        ['route' => 'admin.siap.bulk.index', 'label' => 'Batch Sekolah', 'match' => 'admin.siap.bulk.*'],
                         ['route' => 'admin.siap.index', 'label' => 'B2C & Super Finger', 'match' => 'admin.siap.index'],
                     ];
                 @endphp

@@ -10,7 +10,6 @@ use App\Models\SiapAssessment;
 use App\Models\SiapAttempt;
 use App\Models\SiapOrder;
 use App\Models\SiapQuestion;
-use App\Models\User;
 use App\Services\SiapAssessmentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -37,7 +36,10 @@ class SiapAdminController extends Controller
             : $assessments->first();
 
         $pricing = $this->siapService->getPricing();
-        $promoCodes = PromoCode::latest()->get();
+        $promoCodes = PromoCode::siap()
+            ->where('type', '!=', PromoCode::TYPE_FINAL_PRICE)
+            ->latest()
+            ->get();
 
         $attemptsQuery = SiapAttempt::with(['user', 'assessment'])
             ->where('status', SiapAttempt::STATUS_COMPLETED)
@@ -345,6 +347,7 @@ class SiapAdminController extends Controller
 
         $data['code'] = strtoupper(trim($data['code']));
         $data['is_active'] = true;
+        $data['channel'] = PromoCode::CHANNEL_SIAP;
         $data['created_by'] = auth()->id();
 
         PromoCode::create($data);
@@ -368,6 +371,107 @@ class SiapAdminController extends Controller
 
         return redirect()->route('admin.siap.index', ['tab' => 'promos'])
             ->with('success', "Kode diskon {$code} berhasil dihapus.");
+    }
+
+    /**
+     * Daftar kode voucher SIAP (harga final).
+     */
+    public function vouchers(): View
+    {
+        $vouchers = PromoCode::siap()
+            ->where('type', PromoCode::TYPE_FINAL_PRICE)
+            ->with('creator')
+            ->latest()
+            ->get();
+
+        $stats = [
+            'total' => $vouchers->count(),
+            'active' => $vouchers->where('is_active', true)->count(),
+            'used' => (int) $vouchers->sum('used_count'),
+            'products' => $vouchers->pluck('product_type')->filter()->unique()->count(),
+        ];
+
+        return view('siap-v2.admin.vouchers', compact('vouchers', 'stats'));
+    }
+
+    /**
+     * Simpan kode voucher SIAP baru (tipe harga final).
+     */
+    public function storeVoucher(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'code' => 'required|string|max:50|unique:promo_codes,code',
+            'name' => 'required|string|max:255',
+            'product_type' => 'required|in:'.implode(',', [
+                PromoCode::PRODUCT_ASSESSMENT_FULL,
+                PromoCode::PRODUCT_SUPER_FINGER,
+                PromoCode::PRODUCT_BUNDLE_SIAP,
+            ]),
+            'final_price' => 'required|integer|min:1',
+            'max_uses' => 'nullable|integer|min:1',
+            'starts_at' => 'nullable|date',
+            'expires_at' => 'nullable|date|after_or_equal:starts_at',
+            'description' => 'nullable|string|max:1000',
+        ], [
+            'product_type.required' => 'Produk wajib dipilih untuk kode voucher.',
+            'final_price.required' => 'Harga final wajib diisi.',
+        ]);
+
+        $code = strtoupper(trim($data['code']));
+
+        PromoCode::create([
+            'code' => $code,
+            'name' => $data['name'],
+            'type' => PromoCode::TYPE_FINAL_PRICE,
+            'value' => (int) $data['final_price'],
+            'channel' => PromoCode::CHANNEL_SIAP,
+            'product_type' => $data['product_type'],
+            'max_uses' => $data['max_uses'] ?? null,
+            'starts_at' => $data['starts_at'] ?? null,
+            'expires_at' => $data['expires_at'] ?? null,
+            'description' => $data['description'] ?? null,
+            'is_active' => true,
+            'created_by' => auth()->id(),
+        ]);
+
+        return redirect()->route('admin.siap.vouchers.index')
+            ->with('success', "Kode voucher {$code} berhasil dibuat.");
+    }
+
+    /**
+     * Aktifkan / nonaktifkan kode voucher SIAP.
+     */
+    public function toggleVoucher(PromoCode $promo): RedirectResponse
+    {
+        abort_unless($this->isSiapVoucher($promo), 404);
+
+        $promo->update(['is_active' => ! $promo->is_active]);
+
+        return redirect()->route('admin.siap.vouchers.index')
+            ->with('success', "Status kode voucher {$promo->code} berhasil diperbarui.");
+    }
+
+    /**
+     * Hapus kode voucher SIAP.
+     */
+    public function destroyVoucher(PromoCode $promo): RedirectResponse
+    {
+        abort_unless($this->isSiapVoucher($promo), 404);
+
+        $code = $promo->code;
+        $promo->delete();
+
+        return redirect()->route('admin.siap.vouchers.index')
+            ->with('success', "Kode voucher {$code} berhasil dihapus.");
+    }
+
+    /**
+     * Apakah kode promo merupakan kode voucher SIAP (channel SIAP + tipe harga final).
+     */
+    private function isSiapVoucher(PromoCode $promo): bool
+    {
+        return $promo->channel === PromoCode::CHANNEL_SIAP
+            && $promo->type === PromoCode::TYPE_FINAL_PRICE;
     }
 
     public function exportCsv(): StreamedResponse
