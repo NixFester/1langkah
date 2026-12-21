@@ -43,14 +43,11 @@
             ? 'Lighting looks dim — try turning on the flash or moving closer to a light source, or use the Phone Camera App for sharper macro focus.'
             : 'Pencahayaan terlihat agak redup — coba nyalakan lampu kilat, cari cahaya lebih terang, atau gunakan Kamera Bawaan HP untuk fokus makro lebih tajam.',
         'smokeWarningSoft' => $isEn
-            ? 'Focus looks a bit soft — hold slightly further back or use your Phone Camera App. You can still capture now; ridges will be enhanced automatically.'
-            : 'Fokus terlihat agak lembut — atur jarak sedikit atau gunakan Kamera Bawaan HP. Kamu tetap bisa memotret sekarang; garis alur akan diperjelas otomatis.',
+            ? 'Focus looks a bit soft — hold slightly further back or use your Phone Camera App for sharper focus. You can still capture now.'
+            : 'Fokus terlihat agak lembut — atur jarak sedikit atau gunakan Kamera Bawaan HP untuk hasil lebih tajam. Kamu tetap bisa memotret sekarang.',
         'smokeWarningGood' => $isEn
             ? 'Lighting & focus look clear — tap Scan Now when your finger is framed.'
             : 'Cahaya & fokus terlihat cukup jelas — tekan Ambil Foto Jari saat posisi jari sudah pas.',
-        'enhancedNote' => $isEn
-            ? 'Macro focus looked soft — subtle ridge enhancement applied automatically.'
-            : 'Fokus makro agak lembut — garis sidik jari diperjelas secara otomatis.',
         'detailReviewTitle' => $isEn ? 'Detail Review' : 'Detail Review',
         'previewSectionTitle' => $isEn ? 'Fingerprint Preview' : 'Preview Sidik Jari',
         'backBtn' => $isEn ? 'Back' : 'Kembali',
@@ -296,9 +293,6 @@
                 <div class="mx-auto aspect-square w-full max-w-sm overflow-hidden rounded-2xl border border-white/20 bg-stone-200">
                     <img id="sf-single-preview-img" src="" alt="Preview Sidik Jari" class="h-full w-full object-cover">
                 </div>
-                <p id="sf-single-enhanced-note" class="hidden text-center text-[11px] font-medium text-amber-200">
-                    {{ $sfI18n['enhancedNote'] }}
-                </p>
                 <div class="flex flex-wrap gap-2.5">
                     <button type="button" id="sf-single-retake-btn"
                         class="min-h-12 flex-1 cursor-pointer rounded-xl bg-stone-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-stone-500">

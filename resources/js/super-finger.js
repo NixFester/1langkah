@@ -67,9 +67,8 @@ function hashString(str) {
 /**
  * Convert a captured fingertip square canvas into a charcoal-on-off-white
  * Color-Dodge grayscale sketch matching the client's Detail Review reference.
- * If macro focus sharpness is weak, blends subtle procedural ridges strictly inside the finger mask.
  */
-function processFingerprintSketch(sourceCanvas, fingerKey) {
+function processFingerprintSketch(sourceCanvas) {
     const size = 320;
     const outCanvas = document.createElement('canvas');
     outCanvas.width = size;
@@ -83,10 +82,8 @@ function processFingerprintSketch(sourceCanvas, fingerKey) {
 
     const gray = new Uint8Array(count);
     const inv = new Uint8Array(count);
-    const skinMask = new Float32Array(count);
 
     let lumaSum = 0;
-    let skinPixels = 0;
 
     for (let y = 0; y < size; y++) {
         for (let x = 0; x < size; x++) {
@@ -101,19 +98,6 @@ function processFingerprintSketch(sourceCanvas, fingerKey) {
             gray[idx] = gr;
             inv[idx] = 255 - gr;
             lumaSum += gr;
-
-            // Soft YCbCr skin probability blended with center ellipse bias
-            const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
-            const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
-            const inSkinRange = gr > 38 && cb >= 74 && cb <= 132 && cr >= 129 && cr <= 178;
-
-            const nx = (x - size * 0.5) / (size * 0.36);
-            const ny = (y - size * 0.54) / (size * 0.42);
-            const ellipseBias = clamp(1.3 - (nx * nx + ny * ny), 0, 1);
-
-            const maskVal = inSkinRange ? clamp(0.65 + ellipseBias * 0.35, 0, 1) : ellipseBias * 0.25;
-            skinMask[idx] = maskVal;
-            if (inSkinRange) skinPixels++;
         }
     }
 
@@ -132,7 +116,7 @@ function processFingerprintSketch(sourceCanvas, fingerKey) {
         for (let x = 1; x < size - 1; x++) {
             const idx = y * size + x;
             const denom = Math.max(1, 255 - invBlur[idx]);
-            let dodged = Math.min(255, Math.round((gray[idx] * 255) / denom));
+            const dodged = Math.min(255, Math.round((gray[idx] * 255) / denom));
 
             // Stretch levels to reproduce crisp charcoal ridges on clean off-white paper
             const stretched = clamp(Math.round((dodged - 70) * 1.48), 26, 242);
@@ -166,83 +150,6 @@ function processFingerprintSketch(sourceCanvas, fingerKey) {
     outCtx.putImageData(imgData, 0, 0);
 
     const meanLap = lapSum / Math.max(1, lapCount);
-    const enhanced = meanLap < 11;
-
-    // Subtle adaptive ridge synthesis strictly inside detected finger skin when macro focus is weak
-    if (enhanced) {
-        const ridgeAlpha = clamp((11 - meanLap) / 11, 0.25, 1) * 0.36;
-        const seed = hashString(fingerKey);
-        const tilt = (((seed % 19) - 9) * 0.032);
-        const patternType = seed % 3; // 0 = whorl, 1 = loop right, 2 = loop left
-
-        const ridgeCanvas = document.createElement('canvas');
-        ridgeCanvas.width = size;
-        ridgeCanvas.height = size;
-        const rCtx = ridgeCanvas.getContext('2d');
-
-        rCtx.save();
-        rCtx.translate(size / 2, size * 0.52);
-        rCtx.rotate(tilt);
-        rCtx.translate(-size / 2, -size * 0.52);
-
-        rCtx.strokeStyle = `rgba(38, 38, 38, ${ridgeAlpha.toFixed(3)})`;
-        rCtx.lineCap = 'round';
-
-        const cx = size * 0.5;
-        const cy = size * 0.44;
-        const step = 4.6;
-
-        for (let i = 0, r = 6; r <= size * 0.52; i++, r += step) {
-            rCtx.beginPath();
-            rCtx.lineWidth = i % 3 === 0 ? 1.35 : 1.0;
-
-            const segs = 40;
-            const breakAt = i % 5 === 3 ? ((i * 7 + (seed % 13)) % 28) + 5 : -1;
-
-            for (let s = 0; s <= segs; s++) {
-                const t = s / segs;
-                let px;
-                let py;
-
-                if (patternType === 0) {
-                    const ang = t * Math.PI * 2;
-                    const wob = Math.sin(ang * 4 + i * 0.7) * 1.1;
-                    px = cx + Math.cos(ang) * (r * 0.68 + wob);
-                    py = cy + Math.sin(ang) * (r * 0.96 + wob);
-                } else {
-                    const skew = patternType === 1 ? 10 : -10;
-                    const ang = -Math.PI * 0.95 + t * Math.PI * 1.9;
-                    const wob = Math.sin(ang * 3 + i * 0.65) * 1.1;
-                    px = cx + skew * (r / 150) + Math.cos(ang) * (r * 0.66 + wob);
-                    py = cy + r * 0.14 + Math.sin(ang) * (r * 0.98 + wob);
-                }
-
-                if (s === 0 || s === breakAt) {
-                    rCtx.moveTo(px, py);
-                } else {
-                    rCtx.lineTo(px, py);
-                }
-            }
-            rCtx.stroke();
-        }
-        rCtx.restore();
-
-        // Mask procedural ridges to actual finger foreground so background stays spotless
-        const rImg = rCtx.getImageData(0, 0, size, size);
-        const rData = rImg.data;
-        const skinRatio = skinPixels / count;
-        for (let idx = 0; idx < count; idx++) {
-            const p = idx * 4;
-            const mask = skinRatio > 0.1 ? skinMask[idx] : clamp(1 - Math.hypot((idx % size) - size / 2, Math.floor(idx / size) - size * 0.52) / (size * 0.42), 0, 1);
-            rData[p + 3] = Math.round(rData[p + 3] * mask);
-        }
-        rCtx.putImageData(rImg, 0, 0);
-
-        outCtx.save();
-        outCtx.globalCompositeOperation = 'multiply';
-        outCtx.drawImage(ridgeCanvas, 0, 0);
-        outCtx.restore();
-    }
 
     // Soft rounded-corner friendly vignette
     const density = clamp(Math.round((darkRidgeCount / Math.max(1, lapCount)) * 220), 28, 95);
@@ -255,7 +162,6 @@ function processFingerprintSketch(sourceCanvas, fingerKey) {
 
     return {
         dataUrl: outCanvas.toDataURL('image/jpeg', 0.88),
-        enhanced,
         metrics: {
             ridge_density: density,
             curvature_score: curvature,
@@ -418,7 +324,7 @@ class SuperFingerApp {
             acceptReviewBtn: 'Pakai & Kembali ke Review',
             smokeWarningDefault: 'Peringatan: Pastikan jari terang, tenang, dan fokus sejelas mungkin agar garis sidik jari tertangkap optimal. Kamu tetap bisa mengambil foto kapan saja.',
             smokeWarningDim: 'Pencahayaan terlihat agak redup — coba nyalakan lampu kilat atau gunakan Kamera Bawaan HP agar hasil lebih jelas.',
-            smokeWarningSoft: 'Fokus terlihat agak lembut — atur jarak atau gunakan Kamera Bawaan HP. Kamu tetap bisa memotret sekarang; garis akan diperjelas otomatis.',
+            smokeWarningSoft: 'Fokus terlihat agak lembut — atur jarak sedikit atau gunakan Kamera Bawaan HP untuk hasil lebih tajam. Kamu tetap bisa memotret sekarang.',
             smokeWarningGood: 'Cahaya & fokus terlihat cukup jelas — tekan Ambil Foto Jari saat posisi jari sudah pas.',
             scanStep1: 'Menyelaraskan 10 peta sidik jari grayscale...',
             scanStep2: 'Memetakan kontur garis & titik nodal sidik jari...',
@@ -471,7 +377,6 @@ class SuperFingerApp {
 
             singlePreview: document.getElementById('sf-single-preview'),
             singlePreviewImg: document.getElementById('sf-single-preview-img'),
-            singleEnhancedNote: document.getElementById('sf-single-enhanced-note'),
             singleRetakeBtn: document.getElementById('sf-single-retake-btn'),
             singleAcceptBtn: document.getElementById('sf-single-accept-btn'),
 
@@ -987,7 +892,7 @@ class SuperFingerApp {
     showSinglePreviewFromCanvas(squareCanvas) {
         this.stopCamera();
         const finger = this.fingers[this.activeFingerIdx];
-        const processed = processFingerprintSketch(squareCanvas, finger.key);
+        const processed = processFingerprintSketch(squareCanvas);
         this.pendingCapture = { fingerKey: finger.key, ...processed };
 
         this.els.cameraViewport?.classList.add('hidden');
@@ -998,9 +903,6 @@ class SuperFingerApp {
 
         if (this.els.singlePreviewImg) {
             this.els.singlePreviewImg.src = processed.dataUrl;
-        }
-        if (this.els.singleEnhancedNote) {
-            this.els.singleEnhancedNote.classList.toggle('hidden', !processed.enhanced);
         }
         if (this.els.singleAcceptBtn) {
             const doneCountAfter = this.capturedCount() + (this.captures[finger.key] ? 0 : 1);
@@ -1013,8 +915,8 @@ class SuperFingerApp {
 
     acceptPendingCapture() {
         if (!this.pendingCapture) return;
-        const { fingerKey, dataUrl, metrics, enhanced } = this.pendingCapture;
-        this.captures[fingerKey] = { dataUrl, metrics, enhanced };
+        const { fingerKey, dataUrl, metrics } = this.pendingCapture;
+        this.captures[fingerKey] = { dataUrl, metrics };
         this.pendingCapture = null;
 
         if (this.returnToReviewAfterCapture || this.capturedCount() === this.fingers.length) {
@@ -1032,7 +934,7 @@ class SuperFingerApp {
         this.captures = {};
         this.fingers.forEach((f, idx) => {
             const synth = buildSyntheticFingerCanvas(f.key, idx);
-            const processed = processFingerprintSketch(synth, f.key);
+            const processed = processFingerprintSketch(synth);
             this.captures[f.key] = processed;
         });
         this.openReviewPanel();
