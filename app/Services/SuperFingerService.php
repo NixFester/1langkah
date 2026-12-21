@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\SiapAssessment;
 use App\Models\SiapAttempt;
 use App\Models\SiapCategory;
 use App\Models\SiapOrder;
@@ -12,12 +11,16 @@ use Carbon\Carbon;
 class SuperFingerService
 {
     public const FINGER_LABELS = [
-        'thumb_right' => 'Ibu Jari Kanan',
+        'thumb_right' => 'Jempol Kanan',
         'index_right' => 'Telunjuk Kanan',
-        'middle_right' => 'Jari Tengah Kanan',
-        'thumb_left' => 'Ibu Jari Kiri',
+        'middle_right' => 'Tengah Kanan',
+        'ring_right' => 'Manis Kanan',
+        'pinky_right' => 'Kelingking Kanan',
+        'thumb_left' => 'Jempol Kiri',
         'index_left' => 'Telunjuk Kiri',
-        'middle_left' => 'Jari Tengah Kiri',
+        'middle_left' => 'Tengah Kiri',
+        'ring_left' => 'Manis Kiri',
+        'pinky_left' => 'Kelingking Kiri',
     ];
 
     /**
@@ -138,9 +141,18 @@ class SuperFingerService
         $symmetryRatio = $this->clampScore((float) ($metrics['symmetry_ratio'] ?? 50));
         $sharpnessScore = $this->clampScore((float) ($metrics['sharpness_score'] ?? 50));
 
-        $fingerLabel = (string) ($metrics['finger_label'] ?? 'index_right');
-        if (! array_key_exists($fingerLabel, self::FINGER_LABELS)) {
+        $fingerLabel = (string) ($metrics['finger_label'] ?? 'all_ten');
+        $fingersCaptured = max(1, min(10, (int) ($metrics['fingers_captured'] ?? ($fingerLabel === 'all_ten' ? 10 : 1))));
+
+        if ($fingerLabel === 'all_ten') {
+            $fingerDisplay = $fingersCaptured === 10
+                ? '10 Sidik Jari Lengkap'
+                : "{$fingersCaptured} Sidik Jari";
+        } elseif (array_key_exists($fingerLabel, self::FINGER_LABELS)) {
+            $fingerDisplay = self::FINGER_LABELS[$fingerLabel];
+        } else {
             $fingerLabel = 'index_right';
+            $fingerDisplay = self::FINGER_LABELS[$fingerLabel];
         }
 
         $shapeSlug = $this->resolveShapeFromBirthDate($birthDate);
@@ -165,7 +177,8 @@ class SuperFingerService
             'intelligence_title' => $profile['label'],
             'summary' => $profile['description'],
             'finger_label' => $fingerLabel,
-            'finger_display' => self::FINGER_LABELS[$fingerLabel],
+            'finger_display' => $fingerDisplay,
+            'fingers_captured' => $fingersCaptured,
             'confidence_label' => 'Indikasi Awal Super Finger',
             'metrics' => [
                 'ridge_density' => $ridgeDensity,

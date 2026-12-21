@@ -595,7 +595,8 @@ class SiapController extends Controller
             'curvature_score' => 'required|numeric|min:0|max:100',
             'symmetry_ratio' => 'required|numeric|min:0|max:100',
             'sharpness_score' => 'required|numeric|min:0|max:100',
-            'finger_label' => 'required|in:thumb_right,index_right,middle_right,thumb_left,index_left,middle_left',
+            'finger_label' => 'required|in:all_ten,thumb_right,index_right,middle_right,ring_right,pinky_right,thumb_left,index_left,middle_left,ring_left,pinky_left',
+            'fingers_captured' => 'nullable|integer|min:1|max:10',
             'visual_signature_hash' => 'nullable|string|max:64',
             'birth_date' => $existingBirthDate
                 ? 'nullable|date|before_or_equal:today'

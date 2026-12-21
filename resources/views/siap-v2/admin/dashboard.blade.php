@@ -9,7 +9,10 @@
             <h1 class="text-[28px] font-bold text-[var(--ink)]">Ringkasan Platform</h1>
             <p class="text-sm text-slate-500">Pantau keseluruhan ekosistem Distributor, Teacher, Peserta, dan transaksi SIAP.</p>
         </div>
-        <a href="{{ route('admin.siap.pusat.network') }}" class="btn-primary">Buka Pohon Jaringan →</a>
+        <div class="flex flex-wrap items-center gap-2">
+            <a href="{{ route('admin.siap.simulation-accounts.index') }}" class="btn-secondary">{{ __('app.siap_sim_accounts_menu') }}</a>
+            <a href="{{ route('admin.siap.pusat.network') }}" class="btn-primary">Buka Pohon Jaringan →</a>
+        </div>
     </div>
 
     <div class="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">

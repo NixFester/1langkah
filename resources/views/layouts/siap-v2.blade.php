@@ -70,6 +70,7 @@
                         ['route' => 'admin.siap.vouchers.index', 'label' => 'Kode Voucher', 'match' => 'admin.siap.vouchers.*'],
                         ['route' => 'admin.siap.bulk.index', 'label' => 'Batch Sekolah', 'match' => 'admin.siap.bulk.*'],
                         ['route' => 'admin.siap.index', 'label' => 'B2C & Super Finger', 'match' => 'admin.siap.index'],
+                        ['route' => 'admin.siap.simulation-accounts.index', 'label' => __('app.siap_sim_accounts_menu'), 'match' => 'admin.siap.simulation-accounts.*'],
                     ];
                 @endphp
             @else

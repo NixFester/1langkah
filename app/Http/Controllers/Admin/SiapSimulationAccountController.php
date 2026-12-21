@@ -50,16 +50,33 @@ class SiapSimulationAccountController extends Controller
             'redirect_target' => $defaultRedirectTarget,
         ];
 
+        $stats = [
+            'total' => $accounts->count(),
+            'siap_target' => $accounts->where('redirect_target', SiapSimulationAccount::TARGET_SIAP)->count(),
+            'dashboard_target' => $accounts->where('redirect_target', SiapSimulationAccount::TARGET_DASHBOARD)->count(),
+            'total_scans' => (int) $accounts->sum('scan_count'),
+        ];
+
+        if ($isSiapPortal) {
+            return view('siap-v2.admin.simulation-accounts', [
+                'accounts' => $accounts,
+                'prefill' => $prefill,
+                'stats' => $stats,
+                'storeRoute' => 'admin.siap.simulation-accounts.store',
+                'destroyRoute' => 'admin.siap.simulation-accounts.destroy',
+            ]);
+        }
+
         return view('admin.siap.simulation-accounts', [
             'accounts' => $accounts,
             'prefill' => $prefill,
-            'layout' => $isSiapPortal ? 'layouts.siap' : 'layouts.app',
-            'activePage' => $isSiapPortal ? 'admin.siap.simulation-accounts.index' : 'admin.simulation-accounts.index',
-            'storeRoute' => $isSiapPortal ? 'admin.siap.simulation-accounts.store' : 'admin.simulation-accounts.store',
-            'destroyRoute' => $isSiapPortal ? 'admin.siap.simulation-accounts.destroy' : 'admin.simulation-accounts.destroy',
-            'backUrl' => $isSiapPortal ? route('admin.siap.index') : route('admin.dashboard'),
-            'backLabel' => $isSiapPortal ? 'Kembali ke Manage SIAP' : 'Kembali ke Admin Dashboard',
-            'isSiapPortal' => $isSiapPortal,
+            'layout' => 'layouts.app',
+            'activePage' => 'admin.simulation-accounts.index',
+            'storeRoute' => 'admin.simulation-accounts.store',
+            'destroyRoute' => 'admin.simulation-accounts.destroy',
+            'backUrl' => route('admin.dashboard'),
+            'backLabel' => 'Kembali ke Admin Dashboard',
+            'isSiapPortal' => false,
         ]);
     }
 
@@ -124,10 +141,18 @@ class SiapSimulationAccountController extends Controller
             ? 'admin.siap.simulation-accounts.index'
             : 'admin.simulation-accounts.index';
 
-        return redirect()
+        $message = "Akun simulasi \"{$account->label}\" & QR login berhasil dibuat.";
+
+        $redirect = redirect()
             ->route($indexRoute)
-            ->with('success', "Akun simulasi \"{$account->label}\" & QR login berhasil dibuat.")
+            ->with('success', $message)
             ->with('created_account_id', $account->id);
+
+        if ($isSiapPortal) {
+            $redirect->with('siap_toast', $message);
+        }
+
+        return $redirect;
     }
 
     public function destroy(SiapSimulationAccount $simulationAccount): RedirectResponse
@@ -196,8 +221,16 @@ class SiapSimulationAccountController extends Controller
             ? 'admin.siap.simulation-accounts.index'
             : 'admin.simulation-accounts.index';
 
-        return redirect()
+        $message = "Akun simulasi \"{$label}\" beserta seluruh data & QR login berhasil dihapus.";
+
+        $redirect = redirect()
             ->route($indexRoute)
-            ->with('success', "Akun simulasi \"{$label}\" beserta seluruh data & QR login berhasil dihapus.");
+            ->with('success', $message);
+
+        if ($isSiapPortal) {
+            $redirect->with('siap_toast', $message);
+        }
+
+        return $redirect;
     }
 }
