@@ -265,10 +265,25 @@
             <div id="sf-camera-viewport" class="relative mx-auto aspect-square w-full max-w-sm overflow-hidden rounded-2xl bg-black">
                 <video id="sf-video" playsinline autoplay muted class="h-full w-full object-cover"></video>
 
-                <!-- Subtle Manual Fingertip Frame Guide -->
+                <!-- Anatomical Finger Trace Frame Guide (5 unique silhouettes, mirrored for left hand) -->
                 <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
-                    <svg viewBox="0 0 240 240" class="h-[80%] w-[80%]">
-                        <ellipse cx="120" cy="126" rx="68" ry="86" fill="none" stroke="rgba(255,255,255,0.5)" stroke-width="2" stroke-dasharray="6 5" />
+                    <svg id="sf-finger-trace-svg" viewBox="0 0 240 240" data-finger-type="thumb" data-finger-side="right" class="h-full w-full">
+                        <g id="sf-finger-trace-group">
+                            <path id="sf-finger-trace-shadow"
+                                d="M 58 244 C 54 198, 56 154, 65 112 C 74 72, 92 48, 124 46 C 156 44, 178 68, 184 108 C 190 144, 186 184, 174 244"
+                                fill="none" stroke="rgba(0,0,0,0.45)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+                            <path id="sf-finger-trace-outline"
+                                d="M 58 244 C 54 198, 56 154, 65 112 C 74 72, 92 48, 124 46 C 156 44, 178 68, 184 108 C 190 144, 186 184, 174 244"
+                                fill="rgba(255,255,255,0.04)" stroke="rgba(255,255,255,0.88)" stroke-width="2.5" stroke-dasharray="7 5" stroke-linecap="round" stroke-linejoin="round" />
+                            <path id="sf-finger-trace-crease"
+                                d="M 70 166 Q 123 180 178 160"
+                                fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="1.6" stroke-dasharray="4 4" stroke-linecap="round" />
+                            <g id="sf-finger-trace-ridges" fill="none" stroke="rgba(255,255,255,0.34)" stroke-width="1.35" stroke-linecap="round">
+                                <path d="M 94 128 C 94 86, 152 84, 154 126" />
+                                <path d="M 106 126 C 106 98, 140 97, 142 124" />
+                                <path d="M 118 122 C 118 110, 129 110, 130 120" />
+                            </g>
+                        </g>
                     </svg>
                 </div>
 

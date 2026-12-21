@@ -265,6 +265,53 @@ function processFingerprintSketch(sourceCanvas, fingerKey) {
     };
 }
 
+const FINGER_TRACE_SHAPES = {
+    thumb: {
+        outline: 'M 58 244 C 54 198, 56 154, 65 112 C 74 72, 92 48, 124 46 C 156 44, 178 68, 184 108 C 190 144, 186 184, 174 244',
+        crease: 'M 70 166 Q 123 180 178 160',
+        ridges: [
+            'M 94 128 C 94 86, 152 84, 154 126',
+            'M 106 126 C 106 98, 140 97, 142 124',
+            'M 118 122 C 118 110, 129 110, 130 120',
+        ],
+    },
+    index: {
+        outline: 'M 96 244 C 91 196, 86 146, 84 100 C 82 54, 96 28, 118 26 C 141 25, 156 50, 160 96 C 164 144, 168 194, 170 244',
+        crease: 'M 88 156 Q 125 166 162 152',
+        ridges: [
+            'M 100 116 C 99 72, 141 70, 143 114',
+            'M 110 114 C 109 84, 132 83, 134 112',
+            'M 118 109 C 118 96, 126 96, 126 108',
+        ],
+    },
+    middle: {
+        outline: 'M 81 244 C 80 192, 79 138, 80 86 C 81 40, 96 16, 120 15 C 144 16, 159 40, 161 86 C 162 138, 161 192, 159 244',
+        crease: 'M 84 150 Q 120 160 156 150',
+        ridges: [
+            'M 97 108 C 97 62, 143 62, 143 108',
+            'M 107 106 C 107 75, 133 75, 133 106',
+            'M 116 102 C 116 88, 124 88, 124 102',
+        ],
+    },
+    ring: {
+        outline: 'M 76 244 C 78 196, 82 146, 85 102 C 88 56, 102 34, 124 33 C 145 34, 157 58, 158 104 C 159 148, 156 196, 152 244',
+        crease: 'M 86 162 Q 121 171 156 164',
+        ridges: [
+            'M 102 120 C 103 78, 142 78, 142 120',
+            'M 111 118 C 112 90, 133 90, 133 118',
+            'M 119 114 C 119 102, 126 102, 126 114',
+        ],
+    },
+    pinky: {
+        outline: 'M 78 244 C 82 204, 87 166, 92 130 C 97 90, 108 66, 128 65 C 148 66, 156 90, 156 130 C 156 166, 152 204, 146 244',
+        crease: 'M 93 178 Q 124 186 154 180',
+        ridges: [
+            'M 108 142 C 109 106, 142 106, 142 142',
+            'M 116 140 C 117 117, 134 117, 134 140',
+        ],
+    },
+};
+
 /**
  * Draw a realistic synthetic fingertip photo onto a 320x320 canvas for dev/admin simulation.
  */
@@ -282,11 +329,21 @@ function buildSyntheticFingerCanvas(fingerKey, index) {
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, size, size);
 
-    const angle = (((index % 5) - 2) * 0.24) + (fingerKey.includes('left') ? -0.14 : 0.14);
+    const [baseType = 'index', side = 'right'] = String(fingerKey || 'thumb_right').split('_');
+    const shapeProfiles = {
+        thumb: { halfW: 76, topOffset: -20, angle: 0.14 },
+        index: { halfW: 54, topOffset: -46, angle: -0.07 },
+        middle: { halfW: 58, topOffset: -60, angle: 0.0 },
+        ring: { halfW: 51, topOffset: -38, angle: 0.07 },
+        pinky: { halfW: 43, topOffset: -10, angle: 0.16 },
+    };
+    const prof = shapeProfiles[baseType] || shapeProfiles.index;
+    const mirror = side === 'left' ? -1 : 1;
 
     ctx.save();
-    ctx.translate(size / 2, size * 0.62);
-    ctx.rotate(angle);
+    ctx.translate(size / 2, size * 0.64);
+    ctx.scale(mirror, 1);
+    ctx.rotate(prof.angle);
 
     // Subtle drop shadow around fingertip like reference screenshot
     ctx.shadowColor = 'rgba(0, 0, 0, 0.28)';
@@ -294,13 +351,13 @@ function buildSyntheticFingerCanvas(fingerKey, index) {
     ctx.shadowOffsetY = 4;
 
     ctx.beginPath();
-    ctx.moveTo(-64, 150);
-    ctx.lineTo(-64, -40);
-    ctx.arc(0, -40, 64, Math.PI, 0, false);
-    ctx.lineTo(64, 150);
+    ctx.moveTo(-prof.halfW, 155);
+    ctx.lineTo(-prof.halfW, prof.topOffset);
+    ctx.arc(0, prof.topOffset, prof.halfW, Math.PI, 0, false);
+    ctx.lineTo(prof.halfW, 155);
     ctx.closePath();
 
-    const skinGrad = ctx.createRadialGradient(-10, -42, 12, 0, -10, 125);
+    const skinGrad = ctx.createRadialGradient(-10, prof.topOffset - 2, 12, 0, prof.topOffset + 30, prof.halfW * 2);
     skinGrad.addColorStop(0, '#ecc5ab');
     skinGrad.addColorStop(0.55, '#d59e7d');
     skinGrad.addColorStop(1, '#a97354');
@@ -313,21 +370,22 @@ function buildSyntheticFingerCanvas(fingerKey, index) {
     ctx.strokeStyle = 'rgba(72, 42, 28, 0.55)';
     ctx.lineCap = 'round';
     const isWhorl = index % 3 === 0;
-    for (let r = 8; r <= 78; r += 4.5) {
+    const maxR = prof.halfW + 14;
+    for (let r = 8; r <= maxR; r += 4.5) {
         ctx.beginPath();
         ctx.lineWidth = 1.45;
         if (isWhorl) {
-            ctx.ellipse(0, -44, r * 0.68, r * 0.94, 0.05, 0, Math.PI * 2);
+            ctx.ellipse(0, prof.topOffset - 4, r * 0.68, r * 0.94, 0.05, 0, Math.PI * 2);
         } else {
-            ctx.ellipse((fingerKey.includes('left') ? -5 : 5) * (r / 80), -38 + r * 0.14, r * 0.66, r * 0.98, 0.04, -Math.PI * 0.92, Math.PI * 0.92);
+            ctx.ellipse(5 * (r / maxR), prof.topOffset + 2 + r * 0.14, r * 0.66, r * 0.98, 0.04, -Math.PI * 0.92, Math.PI * 0.92);
         }
         ctx.stroke();
     }
 
     // Joint crease lines
     ctx.beginPath();
-    ctx.moveTo(-60, 48);
-    ctx.quadraticCurveTo(0, 56, 60, 46);
+    ctx.moveTo(-prof.halfW + 4, prof.topOffset + 88);
+    ctx.quadraticCurveTo(0, prof.topOffset + 96, prof.halfW - 4, prof.topOffset + 86);
     ctx.lineWidth = 2.6;
     ctx.strokeStyle = 'rgba(75, 45, 30, 0.5)';
     ctx.stroke();
@@ -403,6 +461,12 @@ class SuperFingerApp {
             smokeWarningText: document.getElementById('sf-smoke-warning-text'),
             cameraViewport: document.getElementById('sf-camera-viewport'),
             video: document.getElementById('sf-video'),
+            fingerTraceSvg: document.getElementById('sf-finger-trace-svg'),
+            fingerTraceGroup: document.getElementById('sf-finger-trace-group'),
+            fingerTraceShadow: document.getElementById('sf-finger-trace-shadow'),
+            fingerTraceOutline: document.getElementById('sf-finger-trace-outline'),
+            fingerTraceCrease: document.getElementById('sf-finger-trace-crease'),
+            fingerTraceRidges: document.getElementById('sf-finger-trace-ridges'),
             shutterFlash: document.getElementById('sf-shutter-flash'),
 
             singlePreview: document.getElementById('sf-single-preview'),
@@ -631,6 +695,9 @@ class SuperFingerApp {
         if (this.els.selectedFingerBadge && cur) {
             this.els.selectedFingerBadge.textContent = cur.label;
         }
+        if (cur) {
+            this.updateFingerTraceOverlay(cur.key);
+        }
         const totalDone = this.capturedCount();
         if (this.els.fingerProgressCount) {
             this.els.fingerProgressCount.textContent = `${totalDone} / ${this.fingers.length}`;
@@ -638,6 +705,42 @@ class SuperFingerApp {
         if (this.els.goReviewBtn) {
             const showReview = totalDone === this.fingers.length || this.returnToReviewAfterCapture;
             this.els.goReviewBtn.classList.toggle('hidden', !showReview);
+        }
+    }
+
+    updateFingerTraceOverlay(fingerKey) {
+        const [baseType, side] = String(fingerKey || 'thumb_right').split('_');
+        const shape = FINGER_TRACE_SHAPES[baseType] || FINGER_TRACE_SHAPES.index;
+        const isLeft = side === 'left';
+
+        if (this.els.fingerTraceShadow) {
+            this.els.fingerTraceShadow.setAttribute('d', shape.outline);
+        }
+        if (this.els.fingerTraceOutline) {
+            this.els.fingerTraceOutline.setAttribute('d', shape.outline);
+        }
+        if (this.els.fingerTraceCrease) {
+            this.els.fingerTraceCrease.setAttribute('d', shape.crease);
+        }
+        if (this.els.fingerTraceRidges) {
+            this.els.fingerTraceRidges.innerHTML = '';
+            const svgNs = 'http://www.w3.org/2000/svg';
+            for (const ridgePath of shape.ridges) {
+                const pathEl = document.createElementNS(svgNs, 'path');
+                pathEl.setAttribute('d', ridgePath);
+                this.els.fingerTraceRidges.appendChild(pathEl);
+            }
+        }
+        if (this.els.fingerTraceGroup) {
+            if (isLeft) {
+                this.els.fingerTraceGroup.setAttribute('transform', 'translate(240 0) scale(-1 1)');
+            } else {
+                this.els.fingerTraceGroup.removeAttribute('transform');
+            }
+        }
+        if (this.els.fingerTraceSvg) {
+            this.els.fingerTraceSvg.setAttribute('data-finger-type', FINGER_TRACE_SHAPES[baseType] ? baseType : 'index');
+            this.els.fingerTraceSvg.setAttribute('data-finger-side', isLeft ? 'left' : 'right');
         }
     }
 
@@ -701,9 +804,6 @@ class SuperFingerApp {
             const advanced = [];
             if (Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) {
                 advanced.push({ focusMode: 'continuous' });
-            }
-            if (caps.zoom && typeof caps.zoom.max === 'number' && typeof caps.zoom.min === 'number' && caps.zoom.max > caps.zoom.min) {
-                advanced.push({ zoom: Math.min(caps.zoom.max, Math.max(caps.zoom.min, 1.5)) });
             }
             if (advanced.length > 0 && track?.applyConstraints) {
                 try {
@@ -840,7 +940,7 @@ class SuperFingerApp {
 
         const vw = this.els.video.videoWidth;
         const vh = this.els.video.videoHeight;
-        const side = Math.min(vw, vh) * 0.78;
+        const side = Math.min(vw, vh);
         const sx = (vw - side) / 2;
         const sy = (vh - side) / 2;
 
