@@ -14,23 +14,52 @@ function clamp(v, min, max) {
 }
 
 /**
- * Fast 2-pass separable box blur for Uint8Array grayscale buffers.
+ * Fast 2-pass separable 3x3 Gaussian blur ([1, 2, 1] / 4) for Float32Array buffers.
+ * Suppresses single-pixel CMOS noise while preserving narrow fingerprint ridges.
  */
-function boxBlurGray(src, w, h, radius) {
-    const tmp = new Uint8Array(w * h);
-    const dst = new Uint8Array(w * h);
-    const win = radius * 2 + 1;
+function gaussianBlur3x3Float(src, w, h) {
+    const tmp = new Float32Array(w * h);
+    const dst = new Float32Array(w * h);
+
+    // Horizontal pass
+    for (let y = 0; y < h; y++) {
+        const row = y * w;
+        for (let x = 0; x < w; x++) {
+            const x0 = x > 0 ? x - 1 : 0;
+            const x2 = x + 1 < w ? x + 1 : w - 1;
+            tmp[row + x] = (src[row + x0] + 2 * src[row + x] + src[row + x2]) * 0.25;
+        }
+    }
+
+    // Vertical pass
+    for (let x = 0; x < w; x++) {
+        for (let y = 0; y < h; y++) {
+            const y0 = y > 0 ? y - 1 : 0;
+            const y2 = y + 1 < h ? y + 1 : h - 1;
+            dst[y * w + x] = (tmp[y0 * w + x] + 2 * tmp[y * w + x] + tmp[y2 * w + x]) * 0.25;
+        }
+    }
+
+    return dst;
+}
+
+/**
+ * Fast O(W*H) 2-pass separable sliding-window box blur for Float32Array buffers.
+ */
+function boxBlurFloat(src, w, h, radius) {
+    const tmp = new Float32Array(w * h);
+    const dst = new Float32Array(w * h);
+    const invWin = 1 / (radius * 2 + 1);
 
     // Horizontal pass
     for (let y = 0; y < h; y++) {
         const rowOffset = y * w;
         let sum = 0;
         for (let i = -radius; i <= radius; i++) {
-            const x = clamp(i, 0, w - 1);
-            sum += src[rowOffset + x];
+            sum += src[rowOffset + clamp(i, 0, w - 1)];
         }
         for (let x = 0; x < w; x++) {
-            tmp[rowOffset + x] = (sum / win) | 0;
+            tmp[rowOffset + x] = sum * invWin;
             const outX = clamp(x - radius, 0, w - 1);
             const inX = clamp(x + radius + 1, 0, w - 1);
             sum += src[rowOffset + inX] - src[rowOffset + outX];
@@ -41,11 +70,10 @@ function boxBlurGray(src, w, h, radius) {
     for (let x = 0; x < w; x++) {
         let sum = 0;
         for (let i = -radius; i <= radius; i++) {
-            const y = clamp(i, 0, h - 1);
-            sum += tmp[y * w + x];
+            sum += tmp[clamp(i, 0, h - 1) * w + x];
         }
         for (let y = 0; y < h; y++) {
-            dst[y * w + x] = (sum / win) | 0;
+            dst[y * w + x] = sum * invWin;
             const outY = clamp(y - radius, 0, h - 1);
             const inY = clamp(y + radius + 1, 0, h - 1);
             sum += tmp[inY * w + x] - tmp[outY * w + x];
@@ -66,102 +94,122 @@ function hashString(str) {
 
 /**
  * Convert a captured fingertip square canvas into a charcoal-on-off-white
- * Color-Dodge grayscale sketch matching the client's Detail Review reference.
+ * fingerprint ridge sketch using 640x640 Local Mean-Variance Normalization
+ * (Wallis filter) + macro contour shading. Preserves real low-contrast skin
+ * ridges without blowing out to white and without any synthetic ridge overlays.
  */
 function processFingerprintSketch(sourceCanvas) {
-    const size = 320;
-    const outCanvas = document.createElement('canvas');
-    outCanvas.width = size;
-    outCanvas.height = size;
-    const outCtx = outCanvas.getContext('2d', { willReadFrequently: true });
-    outCtx.drawImage(sourceCanvas, 0, 0, size, size);
+    const workSize = 640;
+    const outSize = 480;
+    const count = workSize * workSize;
 
-    const imgData = outCtx.getImageData(0, 0, size, size);
+    const workCanvas = document.createElement('canvas');
+    workCanvas.width = workSize;
+    workCanvas.height = workSize;
+    const workCtx = workCanvas.getContext('2d', { willReadFrequently: true });
+    workCtx.drawImage(sourceCanvas, 0, 0, workSize, workSize);
+
+    const imgData = workCtx.getImageData(0, 0, workSize, workSize);
     const data = imgData.data;
-    const count = size * size;
 
-    const gray = new Uint8Array(count);
-    const inv = new Uint8Array(count);
-
+    // Blue+Green channel weighting minimizes red subsurface skin scatter for sharper real ridges
+    const gray = new Float32Array(count);
     let lumaSum = 0;
-
-    for (let y = 0; y < size; y++) {
-        for (let x = 0; x < size; x++) {
-            const idx = y * size + x;
-            const p = idx * 4;
-            const r = data[p];
-            const g = data[p + 1];
-            const b = data[p + 2];
-
-            // Green channel gives the sharpest contrast for skin ridge valleys
-            const gr = clamp(Math.round(0.2 * r + 0.65 * g + 0.15 * b), 0, 255);
-            gray[idx] = gr;
-            inv[idx] = 255 - gr;
-            lumaSum += gr;
-        }
+    for (let i = 0; i < count; i++) {
+        const p = i * 4;
+        const val = 0.1 * data[p] + 0.55 * data[p + 1] + 0.35 * data[p + 2];
+        gray[i] = val;
+        lumaSum += val;
     }
 
-    // Two-pass separable box blur for smooth pencil-sketch Color-Dodge base
-    const blur1 = boxBlurGray(inv, size, size, 9);
-    const invBlur = boxBlurGray(blur1, size, size, 6);
+    // Light 3x3 Gaussian denoise suppresses single-pixel CMOS noise before local normalization
+    const smooth = gaussianBlur3x3Float(gray, workSize, workSize);
+    const smoothSq = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+        smoothSq[i] = smooth[i] * smooth[i];
+    }
 
-    // Measure fine-detail Laplacian sharpness inside the central fingertip region
+    // Ridge-scale local mean & variance (11x11 window)
+    const meanSmall = boxBlurFloat(smooth, workSize, workSize, 5);
+    const meanSqSmall = boxBlurFloat(smoothSq, workSize, workSize, 5);
+
+    // Macro contour & joint-crease shading
+    const meanMacro = boxBlurFloat(smooth, workSize, workSize, 22);
+
+    const minX = 128;
+    const maxX = workSize - 128;
+    const minY = 112;
+    const maxY = workSize - 96;
+
     let lapSum = 0;
     let lapCount = 0;
     let darkRidgeCount = 0;
     let leftDark = 0;
     let rightDark = 0;
 
-    for (let y = 1; y < size - 1; y++) {
-        for (let x = 1; x < size - 1; x++) {
-            const idx = y * size + x;
-            const denom = Math.max(1, 255 - invBlur[idx]);
-            const dodged = Math.min(255, Math.round((gray[idx] * 255) / denom));
+    for (let y = 0; y < workSize; y++) {
+        const row = y * workSize;
+        for (let x = 0; x < workSize; x++) {
+            const idx = row + x;
+            const mean = meanSmall[idx];
+            const variance = Math.max(0, meanSqSmall[idx] - mean * mean);
+            const sigma = Math.sqrt(variance);
+            const z = (smooth[idx] - mean) / Math.max(sigma, 2.6);
 
-            // Stretch levels to reproduce crisp charcoal ridges on clean off-white paper
-            const stretched = clamp(Math.round((dodged - 70) * 1.48), 26, 242);
+            const macro = clamp((mean - meanMacro[idx]) * 1.1, -60, 30);
+            const ridgeDelta = z < 0 ? z * 62 : z * 34;
+            const tone = clamp(Math.round(212 + ridgeDelta + macro), 24, 245);
 
             const p = idx * 4;
-            data[p] = stretched;
-            data[p + 1] = stretched;
-            data[p + 2] = stretched;
+            data[p] = tone;
+            data[p + 1] = tone;
+            data[p + 2] = tone;
             data[p + 3] = 255;
 
-            if (x > 64 && x < size - 64 && y > 56 && y < size - 48) {
+            if (x > minX && x < maxX && y > minY && y < maxY) {
                 const lap = Math.abs(
-                    4 * gray[idx] -
-                        gray[idx - 1] -
-                        gray[idx + 1] -
-                        gray[idx - size] -
-                        gray[idx + size]
+                    4 * smooth[idx] -
+                        smooth[idx - 1] -
+                        smooth[idx + 1] -
+                        smooth[idx - workSize] -
+                        smooth[idx + workSize]
                 );
                 lapSum += lap;
                 lapCount++;
 
-                if (stretched < 160) {
+                if (tone < 160) {
                     darkRidgeCount++;
-                    if (x < size / 2) leftDark++;
+                    if (x < workSize / 2) leftDark++;
                     else rightDark++;
                 }
             }
         }
     }
 
-    outCtx.putImageData(imgData, 0, 0);
+    workCtx.putImageData(imgData, 0, 0);
+
+    // Downsample smoothly to 480x480 for crisp thumbnails & fast review rendering
+    const finalCanvas = document.createElement('canvas');
+    finalCanvas.width = outSize;
+    finalCanvas.height = outSize;
+    const finalCtx = finalCanvas.getContext('2d');
+    if (finalCtx) {
+        finalCtx.imageSmoothingEnabled = true;
+        finalCtx.imageSmoothingQuality = 'high';
+        finalCtx.drawImage(workCanvas, 0, 0, outSize, outSize);
+    }
 
     const meanLap = lapSum / Math.max(1, lapCount);
-
-    // Soft rounded-corner friendly vignette
     const density = clamp(Math.round((darkRidgeCount / Math.max(1, lapCount)) * 220), 28, 95);
     const maxSide = Math.max(leftDark, rightDark, 1);
     const minSide = Math.min(leftDark, rightDark);
     const symmetry = clamp(Math.round((minSide / maxSide) * 100), 35, 96);
-    const sharpness = clamp(Math.round(meanLap * 5.2), 30, 96);
+    const sharpness = clamp(Math.round(meanLap * 6.5), 30, 96);
     const meanLuma = lumaSum / count;
     const curvature = clamp(Math.round(35 + ((meanLuma % 60) * 0.9)), 28, 92);
 
     return {
-        dataUrl: outCanvas.toDataURL('image/jpeg', 0.88),
+        dataUrl: finalCanvas.toDataURL('image/jpeg', 0.9),
         metrics: {
             ridge_density: density,
             curvature_score: curvature,
@@ -219,10 +267,10 @@ const FINGER_TRACE_SHAPES = {
 };
 
 /**
- * Draw a realistic synthetic fingertip photo onto a 320x320 canvas for dev/admin simulation.
+ * Draw a realistic synthetic fingertip photo onto a 640x640 canvas for dev/admin simulation.
  */
 function buildSyntheticFingerCanvas(fingerKey, index) {
-    const size = 320;
+    const size = 640;
     const canvas = document.createElement('canvas');
     canvas.width = size;
     canvas.height = size;
@@ -237,11 +285,11 @@ function buildSyntheticFingerCanvas(fingerKey, index) {
 
     const [baseType = 'index', side = 'right'] = String(fingerKey || 'thumb_right').split('_');
     const shapeProfiles = {
-        thumb: { halfW: 76, topOffset: -20, angle: 0.14 },
-        index: { halfW: 54, topOffset: -46, angle: -0.07 },
-        middle: { halfW: 58, topOffset: -60, angle: 0.0 },
-        ring: { halfW: 51, topOffset: -38, angle: 0.07 },
-        pinky: { halfW: 43, topOffset: -10, angle: 0.16 },
+        thumb: { halfW: 152, topOffset: -40, angle: 0.14 },
+        index: { halfW: 108, topOffset: -92, angle: -0.07 },
+        middle: { halfW: 116, topOffset: -120, angle: 0.0 },
+        ring: { halfW: 102, topOffset: -76, angle: 0.07 },
+        pinky: { halfW: 86, topOffset: -20, angle: 0.16 },
     };
     const prof = shapeProfiles[baseType] || shapeProfiles.index;
     const mirror = side === 'left' ? -1 : 1;
@@ -253,17 +301,17 @@ function buildSyntheticFingerCanvas(fingerKey, index) {
 
     // Subtle drop shadow around fingertip like reference screenshot
     ctx.shadowColor = 'rgba(0, 0, 0, 0.28)';
-    ctx.shadowBlur = 12;
-    ctx.shadowOffsetY = 4;
+    ctx.shadowBlur = 24;
+    ctx.shadowOffsetY = 8;
 
     ctx.beginPath();
-    ctx.moveTo(-prof.halfW, 155);
+    ctx.moveTo(-prof.halfW, 310);
     ctx.lineTo(-prof.halfW, prof.topOffset);
     ctx.arc(0, prof.topOffset, prof.halfW, Math.PI, 0, false);
-    ctx.lineTo(prof.halfW, 155);
+    ctx.lineTo(prof.halfW, 310);
     ctx.closePath();
 
-    const skinGrad = ctx.createRadialGradient(-10, prof.topOffset - 2, 12, 0, prof.topOffset + 30, prof.halfW * 2);
+    const skinGrad = ctx.createRadialGradient(-20, prof.topOffset - 4, 24, 0, prof.topOffset + 60, prof.halfW * 2);
     skinGrad.addColorStop(0, '#ecc5ab');
     skinGrad.addColorStop(0.55, '#d59e7d');
     skinGrad.addColorStop(1, '#a97354');
@@ -276,23 +324,23 @@ function buildSyntheticFingerCanvas(fingerKey, index) {
     ctx.strokeStyle = 'rgba(72, 42, 28, 0.55)';
     ctx.lineCap = 'round';
     const isWhorl = index % 3 === 0;
-    const maxR = prof.halfW + 14;
-    for (let r = 8; r <= maxR; r += 4.5) {
+    const maxR = prof.halfW + 28;
+    for (let r = 16; r <= maxR; r += 9) {
         ctx.beginPath();
-        ctx.lineWidth = 1.45;
+        ctx.lineWidth = 2.8;
         if (isWhorl) {
-            ctx.ellipse(0, prof.topOffset - 4, r * 0.68, r * 0.94, 0.05, 0, Math.PI * 2);
+            ctx.ellipse(0, prof.topOffset - 8, r * 0.68, r * 0.94, 0.05, 0, Math.PI * 2);
         } else {
-            ctx.ellipse(5 * (r / maxR), prof.topOffset + 2 + r * 0.14, r * 0.66, r * 0.98, 0.04, -Math.PI * 0.92, Math.PI * 0.92);
+            ctx.ellipse(10 * (r / maxR), prof.topOffset + 4 + r * 0.14, r * 0.66, r * 0.98, 0.04, -Math.PI * 0.92, Math.PI * 0.92);
         }
         ctx.stroke();
     }
 
     // Joint crease lines
     ctx.beginPath();
-    ctx.moveTo(-prof.halfW + 4, prof.topOffset + 88);
-    ctx.quadraticCurveTo(0, prof.topOffset + 96, prof.halfW - 4, prof.topOffset + 86);
-    ctx.lineWidth = 2.6;
+    ctx.moveTo(-prof.halfW + 8, prof.topOffset + 176);
+    ctx.quadraticCurveTo(0, prof.topOffset + 192, prof.halfW - 8, prof.topOffset + 172);
+    ctx.lineWidth = 5;
     ctx.strokeStyle = 'rgba(75, 45, 30, 0.5)';
     ctx.stroke();
 
@@ -322,9 +370,9 @@ class SuperFingerApp {
             retakeBtn: 'Ulangi',
             acceptNextBtn: 'Pakai & Lanjut',
             acceptReviewBtn: 'Pakai & Kembali ke Review',
-            smokeWarningDefault: 'Peringatan: Pastikan jari terang, tenang, dan fokus sejelas mungkin agar garis sidik jari tertangkap optimal. Kamu tetap bisa mengambil foto kapan saja.',
+            smokeWarningDefault: 'Peringatan: Jaga jarak sekitar 10–15 cm lalu ketuk jari di layar agar fokus ke jari (bukan latar). Kamu tetap bisa mengambil foto kapan saja.',
             smokeWarningDim: 'Pencahayaan terlihat agak redup — coba nyalakan lampu kilat atau gunakan Kamera Bawaan HP agar hasil lebih jelas.',
-            smokeWarningSoft: 'Fokus terlihat agak lembut — atur jarak sedikit atau gunakan Kamera Bawaan HP untuk hasil lebih tajam. Kamu tetap bisa memotret sekarang.',
+            smokeWarningSoft: 'Fokus terlihat agak lembut — ketuk jari di layar, atur jarak ~10–15 cm, atau gunakan Kamera Bawaan HP untuk hasil lebih tajam. Kamu tetap bisa memotret sekarang.',
             smokeWarningGood: 'Cahaya & fokus terlihat cukup jelas — tekan Ambil Foto Jari saat posisi jari sudah pas.',
             scanStep1: 'Menyelaraskan 10 peta sidik jari grayscale...',
             scanStep2: 'Memetakan kontur garis & titik nodal sidik jari...',
@@ -341,6 +389,7 @@ class SuperFingerApp {
         this.stream = null;
         this.torchOn = false;
         this.clarityTimer = null;
+        this.focusResetTimer = null;
         this.liveLaserTween = null;
         this.mobileInitialized = false;
 
@@ -373,6 +422,7 @@ class SuperFingerApp {
             fingerTraceOutline: document.getElementById('sf-finger-trace-outline'),
             fingerTraceCrease: document.getElementById('sf-finger-trace-crease'),
             fingerTraceRidges: document.getElementById('sf-finger-trace-ridges'),
+            focusRing: document.getElementById('sf-focus-ring'),
             shutterFlash: document.getElementById('sf-shutter-flash'),
 
             singlePreview: document.getElementById('sf-single-preview'),
@@ -492,6 +542,7 @@ class SuperFingerApp {
 
         this.els.captureBtn?.addEventListener('click', () => this.captureFromVideo());
         this.els.torchBtn?.addEventListener('click', () => this.toggleTorch());
+        this.els.cameraViewport?.addEventListener('click', (e) => this.handleTapToFocus(e));
 
         this.els.fileFallbackInput?.addEventListener('change', (e) => {
             const file = e.target.files?.[0];
@@ -692,8 +743,8 @@ class SuperFingerApp {
             this.stream = await navigator.mediaDevices.getUserMedia({
                 video: {
                     facingMode: { ideal: 'environment' },
-                    width: { ideal: 1280 },
-                    height: { ideal: 1280 },
+                    width: { ideal: 1920 },
+                    height: { ideal: 1080 },
                 },
                 audio: false,
             });
@@ -817,10 +868,73 @@ class SuperFingerApp {
         }
     }
 
+    async handleTapToFocus(event) {
+        const viewport = this.els.cameraViewport;
+        if (!viewport || !this.stream) return;
+
+        const rect = viewport.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+
+        const nx = clamp((event.clientX - rect.left) / rect.width, 0, 1);
+        const ny = clamp((event.clientY - rect.top) / rect.height, 0, 1);
+
+        if (this.els.focusRing) {
+            this.els.focusRing.style.left = `${(nx * 100).toFixed(2)}%`;
+            this.els.focusRing.style.top = `${(ny * 100).toFixed(2)}%`;
+            this.els.focusRing.classList.remove('hidden');
+            gsap.killTweensOf(this.els.focusRing);
+            gsap.fromTo(
+                this.els.focusRing,
+                { scale: 1.35, opacity: 1 },
+                {
+                    scale: 0.92,
+                    opacity: 0.85,
+                    duration: 0.25,
+                    ease: 'power2.out',
+                    onComplete: () => {
+                        gsap.to(this.els.focusRing, {
+                            opacity: 0,
+                            duration: 0.4,
+                            delay: 0.45,
+                            onComplete: () => this.els.focusRing?.classList.add('hidden'),
+                        });
+                    },
+                }
+            );
+        }
+
+        const track = this.stream.getVideoTracks?.()[0];
+        if (!track?.applyConstraints) return;
+
+        const caps = track.getCapabilities ? track.getCapabilities() : {};
+        try {
+            const constraint = { pointsOfInterest: [{ x: nx, y: ny }] };
+            if (Array.isArray(caps.focusMode) && caps.focusMode.includes('single-shot')) {
+                constraint.focusMode = 'single-shot';
+            }
+            await track.applyConstraints({ advanced: [constraint] });
+
+            if (this.focusResetTimer) clearTimeout(this.focusResetTimer);
+            if (Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) {
+                this.focusResetTimer = setTimeout(() => {
+                    if (!this.stream) return;
+                    const activeTrack = this.stream.getVideoTracks?.()[0];
+                    activeTrack?.applyConstraints?.({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+                }, 1500);
+            }
+        } catch {
+            // Browser/device may not support programmatic tap-to-focus
+        }
+    }
+
     stopCamera() {
         if (this.clarityTimer) {
             clearInterval(this.clarityTimer);
             this.clarityTimer = null;
+        }
+        if (this.focusResetTimer) {
+            clearTimeout(this.focusResetTimer);
+            this.focusResetTimer = null;
         }
         if (this.stream) {
             this.stream.getTracks().forEach((t) => t.stop());
@@ -850,9 +964,9 @@ class SuperFingerApp {
         const sy = (vh - side) / 2;
 
         const square = document.createElement('canvas');
-        square.width = 320;
-        square.height = 320;
-        square.getContext('2d', { willReadFrequently: true }).drawImage(this.els.video, sx, sy, side, side, 0, 0, 320, 320);
+        square.width = 640;
+        square.height = 640;
+        square.getContext('2d', { willReadFrequently: true }).drawImage(this.els.video, sx, sy, side, side, 0, 0, 640, 640);
 
         this.triggerShutterFeedback();
         this.showSinglePreviewFromCanvas(square);
@@ -875,9 +989,9 @@ class SuperFingerApp {
             const sy = (ih - side) / 2;
 
             const square = document.createElement('canvas');
-            square.width = 320;
-            square.height = 320;
-            square.getContext('2d', { willReadFrequently: true }).drawImage(img, sx, sy, side, side, 0, 0, 320, 320);
+            square.width = 640;
+            square.height = 640;
+            square.getContext('2d', { willReadFrequently: true }).drawImage(img, sx, sy, side, side, 0, 0, 640, 640);
 
             this.showSinglePreviewFromCanvas(square);
         } catch {

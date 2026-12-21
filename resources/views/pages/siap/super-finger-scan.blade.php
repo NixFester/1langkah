@@ -37,14 +37,14 @@
         'acceptReviewBtn' => $isEn ? 'Use & Return to Review' : 'Pakai & Kembali ke Review',
         'reviewBtn' => $isEn ? 'View Detail Review' : 'Lihat Detail Review',
         'smokeWarningDefault' => $isEn
-            ? 'Tip: Keep your finger bright, steady, and in sharp focus so the ridges trace as clearly as possible. You can still take the photo anytime.'
-            : 'Peringatan: Pastikan jari terang, tenang, dan fokus sejelas mungkin agar garis sidik jari tertangkap optimal. Kamu tetap bisa mengambil foto kapan saja.',
+            ? 'Tip: Hold your finger ~10–15 cm away and tap your finger on screen to focus on it (not the background), or use the Phone Camera App. You can still take the photo anytime.'
+            : 'Peringatan: Jaga jarak sekitar 10–15 cm lalu ketuk jari di layar agar fokus ke jari (bukan latar), atau gunakan Kamera Bawaan HP. Kamu tetap bisa mengambil foto kapan saja.',
         'smokeWarningDim' => $isEn
             ? 'Lighting looks dim — try turning on the flash or moving closer to a light source, or use the Phone Camera App for sharper macro focus.'
             : 'Pencahayaan terlihat agak redup — coba nyalakan lampu kilat, cari cahaya lebih terang, atau gunakan Kamera Bawaan HP untuk fokus makro lebih tajam.',
         'smokeWarningSoft' => $isEn
-            ? 'Focus looks a bit soft — hold slightly further back or use your Phone Camera App for sharper focus. You can still capture now.'
-            : 'Fokus terlihat agak lembut — atur jarak sedikit atau gunakan Kamera Bawaan HP untuk hasil lebih tajam. Kamu tetap bisa memotret sekarang.',
+            ? 'Focus looks a bit soft — tap your finger on screen, keep ~10–15 cm distance, or use your Phone Camera App for sharper focus. You can still capture now.'
+            : 'Fokus terlihat agak lembut — ketuk jari di layar, jaga jarak ~10–15 cm, atau gunakan Kamera Bawaan HP untuk hasil lebih tajam. Kamu tetap bisa memotret sekarang.',
         'smokeWarningGood' => $isEn
             ? 'Lighting & focus look clear — tap Scan Now when your finger is framed.'
             : 'Cahaya & fokus terlihat cukup jelas — tekan Ambil Foto Jari saat posisi jari sudah pas.',
@@ -283,6 +283,9 @@
                         </g>
                     </svg>
                 </div>
+
+                <!-- Tap-to-Focus Indicator Ring -->
+                <div id="sf-focus-ring" class="pointer-events-none absolute hidden h-14 w-14 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-amber-300/90 shadow-[0_0_12px_rgba(252,211,77,0.65)]"></div>
 
                 <!-- Shutter Flash -->
                 <div id="sf-shutter-flash" class="pointer-events-none absolute inset-0 bg-white opacity-0"></div>
