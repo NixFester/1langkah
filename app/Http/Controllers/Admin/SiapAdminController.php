@@ -106,7 +106,7 @@ class SiapAdminController extends Controller
             'pending_bundles' => $pendingBundles,
         ];
 
-        return view('admin.siap.index', compact(
+        return view('siap-v2.admin.b2c', compact(
             'assessments',
             'currentAssessment',
             'pricing',
@@ -177,7 +177,7 @@ class SiapAdminController extends Controller
     {
         $assessment->load(['categories', 'questions.category']);
 
-        return view('admin.siap.questions', compact('assessment'));
+        return view('siap-v2.admin.questions', compact('assessment'));
     }
 
     public function storeQuestion(Request $request, SiapAssessment $assessment): RedirectResponse

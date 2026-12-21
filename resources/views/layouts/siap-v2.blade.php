@@ -8,6 +8,8 @@
     <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
     @vite(['resources/css/siap-v2.css', 'resources/js/app.js'])
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <style>[x-cloak] { display: none !important; }</style>
+    @stack('styles')
 </head>
 @php
     $mode = $mode ?? 'partner'; // partner | pusat
@@ -69,7 +71,7 @@
                         ['route' => 'admin.siap.pusat.transactions', 'label' => 'Transaksi & Hasil', 'match' => 'admin.siap.pusat.transactions*'],
                         ['route' => 'admin.siap.vouchers.index', 'label' => 'Kode Voucher', 'match' => 'admin.siap.vouchers.*'],
                         ['route' => 'admin.siap.bulk.index', 'label' => 'Batch Sekolah', 'match' => 'admin.siap.bulk.*'],
-                        ['route' => 'admin.siap.index', 'label' => 'B2C & Super Finger', 'match' => 'admin.siap.index'],
+                        ['route' => 'admin.siap.index', 'label' => 'B2C & Super Finger', 'match' => ['admin.siap.index', 'admin.siap.questions*', 'admin.siap.simulate', 'admin.siap.simulate-super-finger']],
                         ['route' => 'admin.siap.simulation-accounts.index', 'label' => __('app.siap_sim_accounts_menu'), 'match' => 'admin.siap.simulation-accounts.*'],
                     ];
                 @endphp
@@ -93,7 +95,7 @@
             @endif
 
             @foreach($navItems as $item)
-                @php $isActive = request()->routeIs($item['match']); @endphp
+                @php $isActive = request()->routeIs(...(array) $item['match']); @endphp
                 <a href="{{ route($item['route']) }}" class="nav-item {{ $isActive ? 'active' : '' }}">
                     <span class="h-2 w-2 rounded-full {{ $isActive ? 'bg-white' : 'bg-slate-600' }}"></span>
                     <span>{{ $item['label'] }}</span>
@@ -102,6 +104,12 @@
         </nav>
 
         <div class="border-t border-white/10 p-4">
+            @if($mode === 'pusat' && Route::has('admin.dashboard'))
+                <a href="{{ route('admin.dashboard') }}" class="nav-item">
+                    <span class="h-2 w-2 rounded-full bg-slate-600"></span>
+                    <span>Dashboard Admin 1Langkah</span>
+                </a>
+            @endif
             <a href="{{ route('siap.index') }}" class="nav-item">
                 <span class="h-2 w-2 rounded-full bg-slate-600"></span>
                 <span>Portal Individu (B2C)</span>

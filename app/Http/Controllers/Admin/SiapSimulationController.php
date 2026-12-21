@@ -22,7 +22,7 @@ class SiapSimulationController extends Controller
         $sandboxConfigured = ! empty(config('payment.xendit.sandbox_api_key'));
         $sandboxWebhookConfigured = ! empty(config('payment.xendit.sandbox_callback_token'));
 
-        return view('admin.siap.simulate', compact(
+        return view('siap-v2.admin.simulate', compact(
             'sandboxConfigured',
             'sandboxWebhookConfigured'
         ));
@@ -45,7 +45,7 @@ class SiapSimulationController extends Controller
      */
     public function superFingerEntry(): View
     {
-        return view('admin.siap.simulate-super-finger');
+        return view('siap-v2.admin.simulate-super-finger');
     }
 
     /**
