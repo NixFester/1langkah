@@ -13,76 +13,6 @@ function clamp(v, min, max) {
     return Math.min(max, Math.max(min, v));
 }
 
-/**
- * Fast 2-pass separable 3x3 Gaussian blur ([1, 2, 1] / 4) for Float32Array buffers.
- * Suppresses single-pixel CMOS noise while preserving narrow fingerprint ridges.
- */
-function gaussianBlur3x3Float(src, w, h) {
-    const tmp = new Float32Array(w * h);
-    const dst = new Float32Array(w * h);
-
-    // Horizontal pass
-    for (let y = 0; y < h; y++) {
-        const row = y * w;
-        for (let x = 0; x < w; x++) {
-            const x0 = x > 0 ? x - 1 : 0;
-            const x2 = x + 1 < w ? x + 1 : w - 1;
-            tmp[row + x] = (src[row + x0] + 2 * src[row + x] + src[row + x2]) * 0.25;
-        }
-    }
-
-    // Vertical pass
-    for (let x = 0; x < w; x++) {
-        for (let y = 0; y < h; y++) {
-            const y0 = y > 0 ? y - 1 : 0;
-            const y2 = y + 1 < h ? y + 1 : h - 1;
-            dst[y * w + x] = (tmp[y0 * w + x] + 2 * tmp[y * w + x] + tmp[y2 * w + x]) * 0.25;
-        }
-    }
-
-    return dst;
-}
-
-/**
- * Fast O(W*H) 2-pass separable sliding-window box blur for Float32Array buffers.
- */
-function boxBlurFloat(src, w, h, radius) {
-    const tmp = new Float32Array(w * h);
-    const dst = new Float32Array(w * h);
-    const invWin = 1 / (radius * 2 + 1);
-
-    // Horizontal pass
-    for (let y = 0; y < h; y++) {
-        const rowOffset = y * w;
-        let sum = 0;
-        for (let i = -radius; i <= radius; i++) {
-            sum += src[rowOffset + clamp(i, 0, w - 1)];
-        }
-        for (let x = 0; x < w; x++) {
-            tmp[rowOffset + x] = sum * invWin;
-            const outX = clamp(x - radius, 0, w - 1);
-            const inX = clamp(x + radius + 1, 0, w - 1);
-            sum += src[rowOffset + inX] - src[rowOffset + outX];
-        }
-    }
-
-    // Vertical pass
-    for (let x = 0; x < w; x++) {
-        let sum = 0;
-        for (let i = -radius; i <= radius; i++) {
-            sum += tmp[clamp(i, 0, h - 1) * w + x];
-        }
-        for (let y = 0; y < h; y++) {
-            dst[y * w + x] = sum * invWin;
-            const outY = clamp(y - radius, 0, h - 1);
-            const inY = clamp(y + radius + 1, 0, h - 1);
-            sum += tmp[inY * w + x] - tmp[outY * w + x];
-        }
-    }
-
-    return dst;
-}
-
 function hashString(str) {
     let h = 2166136261;
     for (let i = 0; i < str.length; i++) {
@@ -93,12 +23,10 @@ function hashString(str) {
 }
 
 /**
- * Convert a captured fingertip square canvas into a clean, noise-free
- * charcoal-on-off-white pencil sketch with a skin-masked, finger-aligned
- * organic dermatoglyphic ridge field (loops, elongated whorls, and arches)
- * that follows the real finger's position, width, and tilt.
+ * Convert a captured fingertip square canvas into a clean, simple grayscale photo
+ * (no synthetic ridges, no Color-Dodge blowout, no local variance noise amplification).
  */
-function processFingerprintSketch(sourceCanvas, fingerKey = 'index_right') {
+function processFingerprintSketch(sourceCanvas) {
     const size = 480;
     const count = size * size;
 
@@ -110,351 +38,56 @@ function processFingerprintSketch(sourceCanvas, fingerKey = 'index_right') {
 
     const imgData = ctx.getImageData(0, 0, size, size);
     const data = imgData.data;
+    const gray = new Uint8Array(count);
 
-    // Stage 1: Clean luminance & YCbCr skin probability buffer
-    const gray = new Float32Array(count);
-    const rawSkin = new Float32Array(count);
     let lumaSum = 0;
-
-    for (let y = 0; y < size; y++) {
-        const nyPrior = (y - size * 0.64) / (size * 0.58);
-        const row = y * size;
-        for (let x = 0; x < size; x++) {
-            const idx = row + x;
-            const p = idx * 4;
-            const r = data[p];
-            const g = data[p + 1];
-            const b = data[p + 2];
-
-            const gr = 0.25 * r + 0.6 * g + 0.15 * b;
-            gray[idx] = gr;
-            lumaSum += gr;
-
-            const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
-            const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
-            const isSkin =
-                r > 55 &&
-                g > 35 &&
-                b > 20 &&
-                r >= g - 12 &&
-                r > b + 6 &&
-                cb >= 70 &&
-                cb <= 136 &&
-                cr >= 128 &&
-                cr <= 184;
-
-            if (isSkin) {
-                const nxPrior = (x - size * 0.5) / (size * 0.45);
-                const spatialPrior = clamp(1.35 - nxPrior * nxPrior - nyPrior * nyPrior, 0, 1);
-                rawSkin[idx] = spatialPrior;
-            }
-        }
-    }
-
-    // Smooth noise-free pencil sketch base (zero division by tiny sigma -> zero radio static)
-    const clean1 = gaussianBlur3x3Float(gray, size, size);
-    const clean = boxBlurFloat(boxBlurFloat(gray, size, size, 2), size, size, 2);
-    const macroMean = boxBlurFloat(clean, size, size, 20);
-    const detailBase = boxBlurFloat(clean1, size, size, 4);
-
-    // Stage 2: Soft outer finger mask & eroded inner fingertip pad mask
-    const mask6 = boxBlurFloat(rawSkin, size, size, 6);
-    const mask11 = boxBlurFloat(rawSkin, size, size, 11);
-
-    const fingerMask = new Float32Array(count);
-    const padMask = new Float32Array(count);
-    let skinArea = 0;
-
     for (let i = 0; i < count; i++) {
-        const fm = clamp((mask6[i] - 0.24) / 0.4, 0, 1);
-        const pm = clamp((mask11[i] - 0.46) / 0.38, 0, 1);
-        fingerMask[i] = fm;
-        padMask[i] = pm;
-        if (fm > 0.5) skinArea++;
-    }
-
-    const [baseType = 'index', side = 'right'] = String(fingerKey || 'index_right').split('_');
-    const isLeft = side === 'left';
-    const fallbackProfiles = {
-        thumb: { halfW: size * 0.24, topY: size * 0.2, tilt: isLeft ? -0.1 : 0.1 },
-        index: { halfW: size * 0.175, topY: size * 0.14, tilt: isLeft ? 0.06 : -0.06 },
-        middle: { halfW: size * 0.18, topY: size * 0.1, tilt: 0 },
-        ring: { halfW: size * 0.17, topY: size * 0.16, tilt: isLeft ? -0.06 : 0.06 },
-        pinky: { halfW: size * 0.15, topY: size * 0.24, tilt: isLeft ? -0.1 : 0.1 },
-    };
-    const fb = fallbackProfiles[baseType] || fallbackProfiles.index;
-
-    // Fallback capsule mask when skin detection finds < 6% area (unusual lighting/gloves)
-    if (skinArea < count * 0.06) {
-        const cosT = Math.cos(fb.tilt);
-        const sinT = Math.sin(fb.tilt);
-        const capCenterX = size * 0.5;
-        const capCenterY = fb.topY + fb.halfW;
-        for (let y = 0; y < size; y++) {
-            const row = y * size;
-            for (let x = 0; x < size; x++) {
-                const dx = x - capCenterX;
-                const dy = y - capCenterY;
-                const u = dx * cosT + dy * sinT;
-                const v = -dx * sinT + dy * cosT;
-                const dist = v < 0 ? Math.hypot(u, v) : Math.abs(u);
-                const fm = clamp(1 - (dist - fb.halfW) / 10, 0, 1);
-                const pm = clamp(1 - (dist - fb.halfW * 0.9) / 14, 0, 1);
-                fingerMask[row + x] = fm;
-                padMask[row + x] = pm;
-            }
-        }
-    }
-
-    // Compute image moments of fingerMask to align ridges to the real finger pose
-    let m00 = 0;
-    let m10 = 0;
-    let m01 = 0;
-    for (let y = 0; y < size; y++) {
-        const row = y * size;
-        for (let x = 0; x < size; x++) {
-            const w = fingerMask[row + x];
-            if (w > 0.2) {
-                m00 += w;
-                m10 += x * w;
-                m01 += y * w;
-            }
-        }
-    }
-
-    const cx = m00 > 1 ? m10 / m00 : size * 0.5;
-    const cy = m00 > 1 ? m01 / m00 : size * 0.62;
-
-    let mu20 = 0;
-    let mu02 = 0;
-    let mu11 = 0;
-    if (m00 > 1) {
-        for (let y = 0; y < size; y += 2) {
-            const row = y * size;
-            const dy = y - cy;
-            for (let x = 0; x < size; x += 2) {
-                const w = fingerMask[row + x];
-                if (w > 0.2) {
-                    const dx = x - cx;
-                    mu20 += dx * dx * w;
-                    mu02 += dy * dy * w;
-                    mu11 += dx * dy * w;
-                }
-            }
-        }
-    }
-
-    // Principal axis angle with upright guard (prevents wide thumbs from flipping sideways)
-    let tilt = fb.tilt;
-    const trace = mu20 + mu02;
-    const diff = mu20 - mu02;
-    const disc = Math.sqrt(diff * diff + 4 * mu11 * mu11);
-    const lambda1 = 0.5 * (trace + disc);
-    const lambda2 = Math.max(1e-3, 0.5 * (trace - disc));
-    const elongation = lambda1 / lambda2;
-
-    if (elongation > 1.22) {
-        const theta = 0.5 * Math.atan2(2 * mu11, diff);
-        let ax = Math.cos(theta);
-        let ay = Math.sin(theta);
-        // Ensure axis points upward (negative y) toward fingertip
-        if (ay > 0) {
-            ax = -ax;
-            ay = -ay;
-        }
-        const angleFromVertical = Math.atan2(ax, -ay);
-        const maxTiltRad = (40 * Math.PI) / 180;
-        if (Math.abs(angleFromVertical) <= maxTiltRad) {
-            tilt = angleFromVertical;
-        } else {
-            tilt = clamp(angleFromVertical, -maxTiltRad, maxTiltRad);
-        }
-    }
-
-    // Local coordinate frame: u across finger width, v along length (negative = toward tip)
-    const upX = Math.sin(tilt);
-    const upY = -Math.cos(tilt);
-    const rightX = Math.cos(tilt);
-    const rightY = Math.sin(tilt);
-
-    let vMin = Infinity;
-    const uValues = [];
-    for (let y = 0; y < size; y += 2) {
-        const row = y * size;
-        const dy = y - cy;
-        for (let x = 0; x < size; x += 2) {
-            if (fingerMask[row + x] > 0.5) {
-                const dx = x - cx;
-                const u = dx * rightX + dy * rightY;
-                const v = -(dx * upX + dy * upY);
-                if (v < vMin) vMin = v;
-                uValues.push(u);
-            }
-        }
-    }
-
-    let halfW = fb.halfW;
-    if (uValues.length > 40) {
-        uValues.sort((a, b) => a - b);
-        const p10 = uValues[Math.floor(uValues.length * 0.08)];
-        const p90 = uValues[Math.floor(uValues.length * 0.92)];
-        const measuredHalfW = (p90 - p10) * 0.55;
-        halfW = clamp(measuredHalfW, size * 0.14, size * 0.34);
-    }
-    if (!Number.isFinite(vMin)) {
-        vMin = -halfW * 1.4;
-    }
-
-    const coreV = vMin + halfW * 0.96;
-
-    // Stage 3: Deterministic organic dermatoglyphic wave field (loop / whorl / arch)
-    const seed = hashString(fingerKey);
-    const patternRoll = seed % 20;
-    const pattern = patternRoll < 12 ? 'loop' : patternRoll < 17 ? 'whorl' : 'arch';
-    const handSign = isLeft ? -1 : 1;
-    const loopLean = handSign * (0.28 + ((seed % 7) * 0.03));
-    const ridgeFreq = 25 + (seed % 7); // ~11–15 crisp ridges across fingertip width
-    const phaseOffset = ((seed >>> 4) % 100) * 0.0628;
-    const warpPhaseA = ((seed >>> 8) % 100) * 0.0628;
-    const warpPhaseB = ((seed >>> 12) % 100) * 0.0628;
-
-    let lapSum = 0;
-    let lapCount = 0;
-    let darkRidgeCount = 0;
-    let leftDark = 0;
-    let rightDark = 0;
-
-    for (let y = 0; y < size; y++) {
-        const row = y * size;
-        const dy = y - cy;
-        for (let x = 0; x < size; x++) {
-            const idx = row + x;
-            const fm = fingerMask[idx];
-            const pm = padMask[idx];
-
-            // Noise-gated micro-detail keeps real creases crisp without amplifying CMOS static
-            const rawDetail = clean1[idx] - detailBase[idx];
-            const gatedDetail =
-                Math.abs(rawDetail) > 3.5
-                    ? (rawDetail - Math.sign(rawDetail) * 3.5) * 1.5
-                    : 0;
-
-            const baseTone = clamp(
-                148 + clean[idx] * 0.34 + (clean[idx] - macroMean[idx]) * 1.35 + gatedDetail,
-                36,
-                244
-            );
-
-            // Subtle dark contour along the detected real finger silhouette
-            let edgeDark = 0;
-            if (x > 1 && x < size - 2 && y > 1 && y < size - 2) {
-                const gx = fingerMask[idx + 1] - fingerMask[idx - 1];
-                const gy = fingerMask[idx + size] - fingerMask[idx - size];
-                const grad = Math.hypot(gx, gy);
-                if (grad > 0.04) {
-                    edgeDark = clamp(grad * 95, 0, 72);
-                }
-            }
-
-            let finalTone = baseTone - edgeDark;
-
-            // Blend realistic dermatoglyphic ridge pattern strictly inside the finger pad
-            if (pm > 0.01) {
-                const dx = x - cx;
-                const u = dx * rightX + dy * rightY;
-                const v = -(dx * upX + dy * upY);
-                const nx = u / halfW;
-                const ny = (v - coreV) / halfW;
-
-                // Gentle low-frequency organic warp (smooth curved ridges, zero static)
-                const warp =
-                    Math.sin(nx * 2.4 + ny * 1.9 + warpPhaseA) * 0.032 +
-                    Math.cos(nx * 1.8 - ny * 2.6 + warpPhaseB) * 0.025;
-
-                let field;
-                if (pattern === 'whorl') {
-                    const rx = nx * 1.18;
-                    const ry = ny < 0 ? ny * 0.92 : ny * 0.72;
-                    const radial = Math.hypot(rx, ry);
-                    const spiral = Math.atan2(ry, rx) / (Math.PI * 2) * (0.28 * handSign);
-                    const baseBlend = clamp((ny - 0.55) / 0.95, 0, 1);
-                    const domeField = radial + spiral * (1 - baseBlend);
-                    const flatBase = ny * 0.85 + Math.cos(nx * 1.35) * 0.12 + 0.55;
-                    field = domeField * (1 - baseBlend * 0.65) + flatBase * (baseBlend * 0.65);
-                } else if (pattern === 'arch') {
-                    const domeHeight = Math.exp(-nx * nx * 1.15) * (0.58 * Math.exp(-Math.max(0, ny - 0.1) * 0.75));
-                    field = ny * 0.92 - domeHeight;
-                } else {
-                    // Loop: smooth arched dome tilting gently toward the ulnar side, flattening at base
-                    const skewShift = ny > -0.2 ? loopLean * Math.tanh(ny + 0.2) * 0.68 : 0;
-                    const lx = (nx - skewShift) * 1.12;
-                    const ly = ny < 0 ? ny * 0.96 : ny * 0.62;
-                    const loopDist = Math.hypot(lx, ly);
-                    const baseFlow = ny * 0.88 - Math.exp(-lx * lx * 1.2) * 0.22 + 0.48;
-                    const lowerBlend = clamp((ny - 0.35) / 1.05, 0, 1);
-                    field = loopDist * (1 - lowerBlend * 0.58) + baseFlow * (lowerBlend * 0.58);
-                }
-
-                const phase = (field + warp) * ridgeFreq + phaseOffset;
-                const wave = Math.sin(phase);
-                // Crisp charcoal ridge valleys on clean light skin
-                const ridgeShape = Math.pow(clamp((1 - wave) * 0.5, 0, 1), 1.35);
-                // Slight organic pore/pressure modulation so ridges feel naturally scanned
-                const pressureMod = 0.84 + 0.16 * Math.sin(nx * 5.1 + ny * 4.3 + warpPhaseA * 2);
-
-                // Softly taper ridges slightly at the very top edge and far sides
-                const tipTaper = clamp(1 - Math.max(0, -ny - 0.82) * 1.8, 0.35, 1);
-                const ridgeStrength = ridgeShape * pressureMod * tipTaper;
-
-                // Subtle distal joint crease below fingertip pad
-                const creaseCenter = 1.34 + 0.08 * Math.cos(nx * 2.1);
-                const creaseDist = Math.abs(ny - creaseCenter);
-                const creaseDark = creaseDist < 0.08 ? (1 - creaseDist / 0.08) * 65 : 0;
-
-                const ridgeTone = clamp(232 - ridgeStrength * 148 - creaseDark, 38, 240);
-                // Blend ridges firmly inside the finger pad so skin looks genuinely traced
-                const blendWeight = clamp(pm * 0.88, 0, 0.9);
-                finalTone = finalTone * (1 - blendWeight) + ridgeTone * blendWeight;
-            }
-
-            const tone = clamp(Math.round(finalTone), 26, 246);
-            const p = idx * 4;
-            data[p] = tone;
-            data[p + 1] = tone;
-            data[p + 2] = tone;
-            data[p + 3] = 255;
-
-            // Sample metrics inside the central fingertip region
-            if (x > 96 && x < size - 96 && y > 84 && y < size - 72) {
-                if (x > 0 && x < size - 1 && y > 0 && y < size - 1) {
-                    const lap = Math.abs(
-                        4 * clean[idx] -
-                            clean[idx - 1] -
-                            clean[idx + 1] -
-                            clean[idx - size] -
-                            clean[idx + size]
-                    );
-                    lapSum += lap;
-                    lapCount++;
-                }
-
-                if (tone < 165) {
-                    darkRidgeCount++;
-                    if (x < size / 2) leftDark++;
-                    else rightDark++;
-                }
-            }
-        }
+        const p = i * 4;
+        const tone = clamp(Math.round(0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2]), 0, 255);
+        gray[i] = tone;
+        lumaSum += tone;
+        data[p] = tone;
+        data[p + 1] = tone;
+        data[p + 2] = tone;
+        data[p + 3] = 255;
     }
 
     ctx.putImageData(imgData, 0, 0);
 
+    let lapSum = 0;
+    let lapCount = 0;
+    let darkCount = 0;
+    let leftDark = 0;
+    let rightDark = 0;
+
+    for (let y = 84; y < size - 72; y++) {
+        const row = y * size;
+        for (let x = 96; x < size - 96; x++) {
+            const idx = row + x;
+            const lap = Math.abs(
+                4 * gray[idx] -
+                    gray[idx - 1] -
+                    gray[idx + 1] -
+                    gray[idx - size] -
+                    gray[idx + size]
+            );
+            lapSum += lap;
+            lapCount++;
+
+            if (gray[idx] < 128) {
+                darkCount++;
+                if (x < size / 2) leftDark++;
+                else rightDark++;
+            }
+        }
+    }
+
     const meanLap = lapSum / Math.max(1, lapCount);
-    const density = clamp(Math.round((darkRidgeCount / Math.max(1, lapCount)) * 220), 28, 95);
+    const density = clamp(Math.round((darkCount / Math.max(1, lapCount)) * 120), 28, 95);
     const maxSide = Math.max(leftDark, rightDark, 1);
     const minSide = Math.min(leftDark, rightDark);
     const symmetry = clamp(Math.round((minSide / maxSide) * 100), 35, 96);
-    const sharpness = clamp(Math.round(48 + meanLap * 5.5), 35, 96);
+    const sharpness = clamp(Math.round(meanLap * 6), 30, 96);
     const meanLuma = lumaSum / count;
     const curvature = clamp(Math.round(35 + ((meanLuma % 60) * 0.9)), 28, 92);
 
