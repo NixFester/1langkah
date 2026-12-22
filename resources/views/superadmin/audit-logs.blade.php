@@ -45,7 +45,7 @@
     </x-filter-form>
 
     {{-- Log Table --}}
-    <x-data-table :paginator="$logs">
+    <x-data-table :paginator="$logs" :mobile-name-col="1">
         <thead>
             <tr class="bg-gray-50 border-b border-gray-100 text-xs text-gray-500 uppercase tracking-wider">
                 <th class="px-6 py-4 font-bold text-left">{{ __('app.time') }}</th>

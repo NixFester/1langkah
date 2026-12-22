@@ -290,7 +290,7 @@
                 </div>
 
                 <div class="overflow-x-auto">
-                    <table class="w-full text-left border-collapse">
+                    <table class="w-full text-left border-collapse" data-mobile-name-col="1">
                         <thead>
                             <tr class="bg-gray-50 border-b border-gray-100 text-xs text-gray-500 uppercase tracking-wider">
                                 <th class="px-5 py-3.5 font-bold">Kode</th>
@@ -430,7 +430,7 @@
             </button>
         </form>
 
-        <x-data-table :paginator="$attempts">
+        <x-data-table :paginator="$attempts" :mobile-name-col="1">
             <thead>
                 <tr class="bg-gray-50 border-b border-gray-100 text-xs text-gray-500 uppercase tracking-wider">
                     <th class="px-4 py-3 font-bold whitespace-nowrap">ID</th>

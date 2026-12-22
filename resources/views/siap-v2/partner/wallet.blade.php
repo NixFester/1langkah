@@ -85,7 +85,7 @@
             <p class="mt-0.5 text-[11px] text-slate-400">Ledger transaksi bersifat permanen dan tidak dapat diubah mitra.</p>
         </div>
         <div class="overflow-x-auto">
-            <table>
+            <table data-mobile-name-col="2">
                 <thead>
                     <tr>
                         <th>Tanggal</th>

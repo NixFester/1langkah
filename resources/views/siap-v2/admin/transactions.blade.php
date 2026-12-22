@@ -13,7 +13,7 @@
             <h2 class="section-title">Ledger Token Global</h2>
         </div>
         <div class="overflow-x-auto">
-            <table>
+            <table data-mobile-name-col="1">
                 <thead>
                     <tr>
                         <th>Tanggal</th>

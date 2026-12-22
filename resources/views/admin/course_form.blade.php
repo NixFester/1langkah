@@ -182,7 +182,7 @@
                 <x-empty-state :message="__('app.no_chapters_data')" icon="book" />
             @else
                 <div class="overflow-x-auto">
-                    <table class="w-full text-left border-collapse">
+                    <table class="w-full text-left border-collapse" data-mobile-name-col="1">
                         <thead>
                             <tr class="bg-gray-50/30 border-b border-gray-100 text-xs text-gray-500 uppercase tracking-wider">
                                 <th class="px-6 py-4 font-bold">{{ __('app.thumbnail') }}</th>

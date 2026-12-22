@@ -4,7 +4,7 @@
     "name": "browser"
   },
   "resources/css/app.css": {
-    "file": "assets/app-BEWG-a-b.css",
+    "file": "assets/app-DGVxv3a6.css",
     "src": "resources/css/app.css",
     "isEntry": true,
     "name": "app",
@@ -13,7 +13,7 @@
     ]
   },
   "resources/css/siap-v2.css": {
-    "file": "assets/siap-v2--uKcsIkl.css",
+    "file": "assets/siap-v2-B0-Wa_hi.css",
     "src": "resources/css/siap-v2.css",
     "isEntry": true,
     "name": "siap-v2",
@@ -22,7 +22,7 @@
     ]
   },
   "resources/js/app.js": {
-    "file": "assets/app-BRb90cA6.js",
+    "file": "assets/app-DZ7YEVOj.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true

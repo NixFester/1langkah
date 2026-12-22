@@ -73,7 +73,7 @@
 
     {{-- Top Courses --}}
     <x-card-panel :title="__('app.top_courses')">
-        <x-data-table>
+        <x-data-table :mobile-name-col="1">
             <thead>
                 <tr class="bg-gray-50 border-b border-gray-100 text-xs text-gray-500 uppercase tracking-wider">
                     <th class="px-4 md:px-6 py-4 font-bold text-left">#</th>

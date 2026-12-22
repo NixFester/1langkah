@@ -147,7 +147,7 @@
     </form>
 
     <!-- RESULTS TABLE -->
-    <x-data-table :paginator="$attempts">
+    <x-data-table :paginator="$attempts" :mobile-name-col="1">
         <thead>
             <tr class="bg-gray-50 border-b border-gray-100 text-xs text-gray-500 uppercase tracking-wider">
                 <th class="px-4 py-3 font-bold whitespace-nowrap">ID</th>

@@ -1,11 +1,12 @@
 <!-- Data Table Component -->
 @props([
     'paginator' => null,
+    'mobileNameCol' => null,
 ])
 
 <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
     <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse">
+        <table class="w-full text-left border-collapse" @if($mobileNameCol !== null) data-mobile-name-col="{{ $mobileNameCol }}" @endif>
             {{ $slot }}
         </table>
     </div>

@@ -210,7 +210,7 @@
             <span class="badge badge-slate">{{ $answeredCount }} / {{ $totalQuestions }} terjawab</span>
         </div>
         <div class="overflow-x-auto">
-            <table class="min-w-[780px]">
+            <table class="min-w-[780px]" data-mobile-name-col="1">
                 <thead>
                     <tr>
                         <th class="w-12">#</th>

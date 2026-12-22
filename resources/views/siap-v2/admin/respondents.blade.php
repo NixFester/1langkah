@@ -133,7 +133,7 @@
         </div>
 
         <div class="overflow-x-auto">
-            <table class="min-w-[1040px]">
+            <table class="min-w-[1040px]" data-mobile-name-col="1">
                 <thead>
                     <tr>
                         <th>ID</th>

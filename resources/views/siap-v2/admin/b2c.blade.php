@@ -332,7 +332,7 @@
 
                 <div class="card min-w-0 overflow-hidden">
                     <div class="overflow-x-auto">
-                        <table class="min-w-[920px]">
+                        <table class="min-w-[920px]" data-mobile-name-col="1">
                             <thead>
                                 <tr>
                                     <th>ID</th>
@@ -428,7 +428,7 @@
 
                 <div class="card min-w-0 overflow-hidden">
                     <div class="overflow-x-auto">
-                        <table class="min-w-[960px]">
+                        <table class="min-w-[960px]" data-mobile-name-col="1">
                             <thead>
                                 <tr>
                                     <th>Pesanan</th>
@@ -603,7 +603,7 @@
         @if($activeTab === 'promos')
             <div class="card min-w-0 overflow-hidden">
                 <div class="overflow-x-auto">
-                    <table>
+                    <table data-mobile-name-col="1">
                         <thead>
                             <tr>
                                 <th>Kode</th>

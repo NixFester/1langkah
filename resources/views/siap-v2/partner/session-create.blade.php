@@ -94,7 +94,7 @@
             </div>
 
             <div class="mt-4 overflow-x-auto">
-                <table>
+                <table data-mobile-name-col="1">
                     <thead>
                         <tr>
                             <th>Pilih</th>
