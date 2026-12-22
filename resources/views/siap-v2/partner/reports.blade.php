@@ -30,7 +30,7 @@
                             </td>
                             <td>{{ $attempt->assessment?->title }}</td>
                             <td>{{ $attempt->completed_at?->format('d M Y H:i') }}</td>
-                            <td><b>{{ $attempt->dominant_profile['primary_label'] ?? '-' }}</b></td>
+                            <td><b>{{ $attempt->dominant_label }}</b></td>
                             <td>
                                 <span class="badge {{ $attempt->is_shared_with_participant ? 'badge-green' : 'badge-slate' }}">
                                     {{ $attempt->is_shared_with_participant ? 'Dibagikan' : 'Tersembunyi' }}

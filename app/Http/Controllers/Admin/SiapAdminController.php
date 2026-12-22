@@ -41,7 +41,7 @@ class SiapAdminController extends Controller
             ->latest()
             ->get();
 
-        $attemptsQuery = SiapAttempt::with(['user', 'assessment'])
+        $attemptsQuery = SiapAttempt::with(['user', 'assessment', 'partner', 'participant'])
             ->where('status', SiapAttempt::STATUS_COMPLETED)
             ->when($request->filled('assessment_filter'), function ($q) use ($request) {
                 $q->where('siap_assessment_id', (int) $request->input('assessment_filter'));
@@ -474,11 +474,12 @@ class SiapAdminController extends Controller
             && $promo->type === PromoCode::TYPE_FINAL_PRICE;
     }
 
-    public function exportCsv(): StreamedResponse
+    public function exportCsv(Request $request): StreamedResponse
     {
-        $attempts = SiapAttempt::with(['user', 'assessment'])
-            ->where('status', SiapAttempt::STATUS_COMPLETED)
-            ->latest('completed_at')
+        $attempts = SiapAttempt::with(['user', 'assessment', 'partner', 'participant'])
+            ->filterAdmin($request->query())
+            ->orderByRaw('COALESCE(completed_at, updated_at) DESC')
+            ->orderByDesc('id')
             ->get();
 
         $filename = 'hasil-asesmen-siap-'.date('Y-m-d').'.csv';
@@ -496,6 +497,7 @@ class SiapAdminController extends Controller
                 'TTL',
                 'Alamat',
                 'No. WhatsApp',
+                'Sumber / Mitra',
                 'Jenis Asesmen',
                 'Profil Dominan',
                 'Skor Tertinggi (%)',
@@ -509,13 +511,14 @@ class SiapAdminController extends Controller
                     $idx + 1,
                     'SIAP-'.$attempt->id,
                     $attempt->user_id,
-                    $attempt->participant_name ?? $attempt->user?->name ?? '-',
-                    $attempt->google_email ?? $attempt->user?->email ?? '-',
+                    $attempt->display_participant_name,
+                    $attempt->display_email,
                     $attempt->formatted_ttl,
                     $attempt->address ?? '-',
-                    $attempt->whatsapp ?? '-',
+                    $attempt->display_phone,
+                    $attempt->partner?->organization_name ?? 'B2C Individu',
                     $attempt->assessment?->title ?? '-',
-                    $attempt->dominant_profile['label'] ?? '-',
+                    $attempt->dominant_label,
                     $topPct.'%',
                     $attempt->is_full_unlocked ? 'FULL AKSES (LUNAS)' : 'PREVIEW',
                     $attempt->completed_at?->format('d/m/Y H:i') ?? '-',
@@ -528,11 +531,12 @@ class SiapAdminController extends Controller
         ]);
     }
 
-    public function exportPdf(): View
+    public function exportPdf(Request $request): View
     {
-        $attempts = SiapAttempt::with(['user', 'assessment'])
-            ->where('status', SiapAttempt::STATUS_COMPLETED)
-            ->latest('completed_at')
+        $attempts = SiapAttempt::with(['user', 'assessment', 'partner', 'participant'])
+            ->filterAdmin($request->query())
+            ->orderByRaw('COALESCE(completed_at, updated_at) DESC')
+            ->orderByDesc('id')
             ->get();
 
         return view('exports.siap-results-pdf', compact('attempts'));

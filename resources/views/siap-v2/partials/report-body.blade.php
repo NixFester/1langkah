@@ -36,7 +36,7 @@
             <h3 class="section-title">Ringkasan Profil Dominan</h3>
             <div class="mt-4 rounded-xl bg-[var(--brand-wash)] p-5">
                 <p class="report-label">HASIL UTAMA</p>
-                <b class="text-2xl text-[var(--brand)]">{{ $dominant['primary_label'] ?? 'Profil Terbentuk' }}</b>
+                <b class="text-2xl text-[var(--brand)]">{{ $attempt->dominant_label !== '-' ? $attempt->dominant_label : 'Profil Terbentuk' }}</b>
                 @if(!empty($dominant['summary']))
                     <p class="mt-2 text-xs leading-6 text-slate-600">{{ $dominant['summary'] }}</p>
                 @endif

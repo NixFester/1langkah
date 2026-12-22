@@ -10,6 +10,7 @@
             <p class="text-sm text-slate-500">Pantau keseluruhan ekosistem Distributor, Teacher, Peserta, dan transaksi SIAP.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
+            <a href="{{ route('admin.siap.respondents.index') }}" class="btn-secondary">Daftar Peserta Asesmen</a>
             <a href="{{ route('admin.siap.simulation-accounts.index') }}" class="btn-secondary">{{ __('app.siap_sim_accounts_menu') }}</a>
             <a href="{{ route('admin.siap.pusat.network') }}" class="btn-primary">Buka Pohon Jaringan →</a>
         </div>

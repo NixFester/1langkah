@@ -43,8 +43,11 @@
     </div>
 
     <div class="card overflow-hidden">
-        <div class="border-b border-slate-100 p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-5">
             <h2 class="section-title">Hasil Asesmen B2B2C Terbaru</h2>
+            <a href="{{ route('admin.siap.respondents.index') }}" class="text-xs font-bold text-[var(--brand)] hover:underline">
+                Lihat Semua Peserta &rarr;
+            </a>
         </div>
         <div class="overflow-x-auto">
             <table>
@@ -55,19 +58,25 @@
                         <th>Instrumen</th>
                         <th>Profil Dominan</th>
                         <th>Waktu Selesai</th>
+                        <th class="text-right">Aksi</th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse($attempts as $attempt)
                         <tr>
-                            <td><b>{{ $attempt->participant?->full_name ?? $attempt->participant_name }}</b></td>
+                            <td><b>{{ $attempt->display_participant_name }}</b></td>
                             <td>{{ $attempt->partner?->organization_name ?? '-' }}</td>
                             <td>{{ $attempt->assessment?->title ?? '-' }}</td>
-                            <td><b>{{ $attempt->dominant_profile['primary_label'] ?? '-' }}</b></td>
+                            <td><b>{{ $attempt->dominant_label }}</b></td>
                             <td>{{ $attempt->completed_at?->format('d M Y H:i') }}</td>
+                            <td class="text-right">
+                                <a href="{{ route('admin.siap.respondents.show', $attempt) }}" class="text-xs font-bold text-[var(--brand)] hover:underline">
+                                    Detail
+                                </a>
+                            </td>
                         </tr>
                     @empty
-                        <tr><td colspan="5" class="py-8 text-center text-xs text-slate-400">Belum ada hasil asesmen B2B2C.</td></tr>
+                        <tr><td colspan="6" class="py-8 text-center text-xs text-slate-400">Belum ada hasil asesmen B2B2C.</td></tr>
                     @endforelse
                 </tbody>
             </table>

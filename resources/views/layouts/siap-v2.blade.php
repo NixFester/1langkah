@@ -63,18 +63,99 @@
 
             @if($mode === 'pusat')
                 @php
-                    $navItems = [
+                    $navItemsBeforeB2c = [
                         ['route' => 'admin.siap.pusat.dashboard', 'label' => 'Dashboard Pusat', 'match' => 'admin.siap.pusat.dashboard'],
+                        ['route' => 'admin.siap.respondents.index', 'label' => 'Peserta Asesmen', 'match' => 'admin.siap.respondents.*'],
                         ['route' => 'admin.siap.pusat.network', 'label' => 'Jaringan & Mitra', 'match' => 'admin.siap.pusat.network*'],
-                        ['route' => 'admin.siap.pusat.catalog', 'label' => 'Assessment Library', 'match' => 'admin.siap.pusat.catalog*'],
                         ['route' => 'admin.siap.pusat.packages', 'label' => 'Paket & Token', 'match' => 'admin.siap.pusat.packages*'],
                         ['route' => 'admin.siap.pusat.transactions', 'label' => 'Transaksi & Hasil', 'match' => 'admin.siap.pusat.transactions*'],
                         ['route' => 'admin.siap.vouchers.index', 'label' => 'Kode Voucher', 'match' => 'admin.siap.vouchers.*'],
                         ['route' => 'admin.siap.bulk.index', 'label' => 'Batch Sekolah', 'match' => 'admin.siap.bulk.*'],
-                        ['route' => 'admin.siap.index', 'label' => 'B2C & Super Finger', 'match' => ['admin.siap.index', 'admin.siap.questions*', 'admin.siap.simulate', 'admin.siap.simulate-super-finger']],
+                    ];
+                    $b2cRoutes = ['admin.siap.index', 'admin.siap.questions*', 'admin.siap.simulate', 'admin.siap.simulate-super-finger'];
+                    $isB2cSection = request()->routeIs(...$b2cRoutes);
+                    $b2cTab = request('tab', (
+                        request()->anyFilled(['search', 'assessment_filter', 'payment_status']) ? 'results'
+                        : (request()->filled('order_search') || request()->filled('orders_page') ? 'orders' : 'config')
+                    ));
+                    $b2cTab = in_array($b2cTab, ['config', 'results', 'orders', 'promos'], true) ? $b2cTab : 'config';
+                    $b2cSubItems = [
+                        [
+                            'url' => route('admin.siap.index', ['tab' => 'config']),
+                            'label' => 'Konfigurasi & Harga',
+                            'active' => (request()->routeIs('admin.siap.index') && $b2cTab === 'config') || request()->routeIs('admin.siap.questions*'),
+                        ],
+                        [
+                            'url' => route('admin.siap.index', ['tab' => 'results']),
+                            'label' => 'Hasil Peserta',
+                            'active' => request()->routeIs('admin.siap.index') && $b2cTab === 'results',
+                        ],
+                        [
+                            'url' => route('admin.siap.index', ['tab' => 'orders']),
+                            'label' => 'Redeem & Pesanan',
+                            'active' => request()->routeIs('admin.siap.index') && $b2cTab === 'orders',
+                        ],
+                        [
+                            'url' => route('admin.siap.index', ['tab' => 'promos']),
+                            'label' => 'Kode Diskon',
+                            'active' => request()->routeIs('admin.siap.index') && $b2cTab === 'promos',
+                        ],
+                        [
+                            'url' => route('admin.siap.simulate'),
+                            'label' => __('app.siap_simulate_menu'),
+                            'active' => request()->routeIs('admin.siap.simulate'),
+                        ],
+                        [
+                            'url' => route('admin.siap.simulate-super-finger'),
+                            'label' => 'Simulasi Super Finger',
+                            'active' => request()->routeIs('admin.siap.simulate-super-finger'),
+                        ],
+                    ];
+                    $navItemsAfterB2c = [
                         ['route' => 'admin.siap.simulation-accounts.index', 'label' => __('app.siap_sim_accounts_menu'), 'match' => 'admin.siap.simulation-accounts.*'],
                     ];
                 @endphp
+
+                @foreach($navItemsBeforeB2c as $item)
+                    @php $isActive = request()->routeIs(...(array) $item['match']); @endphp
+                    <a href="{{ route($item['route']) }}" class="nav-item {{ $isActive ? 'active' : '' }}">
+                        <span class="h-2 w-2 shrink-0 rounded-full {{ $isActive ? 'bg-white' : 'bg-slate-600' }}"></span>
+                        <span>{{ $item['label'] }}</span>
+                    </a>
+                @endforeach
+
+                <div x-data="{ open: {{ $isB2cSection ? 'true' : 'false' }} }">
+                    <button type="button"
+                            @click="open = !open"
+                            :aria-expanded="open.toString()"
+                            class="nav-item justify-between {{ $isB2cSection ? 'active' : '' }}">
+                        <span class="flex min-w-0 items-center gap-3">
+                            <span class="h-2 w-2 shrink-0 rounded-full {{ $isB2cSection ? 'bg-white' : 'bg-slate-600' }}"></span>
+                            <span class="truncate">B2C &amp; Super Finger</span>
+                        </span>
+                        <svg class="h-3.5 w-3.5 shrink-0 transition-transform duration-200" :class="open ? 'rotate-180' : ''" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path d="m6 9 6 6 6-6"/>
+                        </svg>
+                    </button>
+
+                    <div x-show="open" x-cloak x-transition class="mt-1 ml-4 space-y-0.5 border-l border-white/10 pl-3">
+                        @foreach($b2cSubItems as $sub)
+                            <a href="{{ $sub['url'] }}"
+                               class="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[11.5px] transition {{ $sub['active'] ? 'bg-white/10 font-semibold text-white' : 'text-slate-400 hover:bg-white/[.05] hover:text-white' }}">
+                                <span class="h-1.5 w-1.5 shrink-0 rounded-full {{ $sub['active'] ? 'bg-[var(--brand-light)]' : 'bg-slate-600' }}"></span>
+                                <span class="truncate">{{ $sub['label'] }}</span>
+                            </a>
+                        @endforeach
+                    </div>
+                </div>
+
+                @foreach($navItemsAfterB2c as $item)
+                    @php $isActive = request()->routeIs(...(array) $item['match']); @endphp
+                    <a href="{{ route($item['route']) }}" class="nav-item {{ $isActive ? 'active' : '' }}">
+                        <span class="h-2 w-2 shrink-0 rounded-full {{ $isActive ? 'bg-white' : 'bg-slate-600' }}"></span>
+                        <span>{{ $item['label'] }}</span>
+                    </a>
+                @endforeach
             @else
                 @php
                     $navItems = [
@@ -92,15 +173,15 @@
                         ['route' => 'siap.partner.settings', 'label' => 'Pengaturan Akun', 'match' => 'siap.partner.settings*'],
                     ]);
                 @endphp
-            @endif
 
-            @foreach($navItems as $item)
-                @php $isActive = request()->routeIs(...(array) $item['match']); @endphp
-                <a href="{{ route($item['route']) }}" class="nav-item {{ $isActive ? 'active' : '' }}">
-                    <span class="h-2 w-2 rounded-full {{ $isActive ? 'bg-white' : 'bg-slate-600' }}"></span>
-                    <span>{{ $item['label'] }}</span>
-                </a>
-            @endforeach
+                @foreach($navItems as $item)
+                    @php $isActive = request()->routeIs(...(array) $item['match']); @endphp
+                    <a href="{{ route($item['route']) }}" class="nav-item {{ $isActive ? 'active' : '' }}">
+                        <span class="h-2 w-2 shrink-0 rounded-full {{ $isActive ? 'bg-white' : 'bg-slate-600' }}"></span>
+                        <span>{{ $item['label'] }}</span>
+                    </a>
+                @endforeach
+            @endif
         </nav>
 
         <div class="border-t border-white/10 p-4">

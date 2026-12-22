@@ -165,7 +165,7 @@
                         </div>
                         <div class="sm:text-right">
                             <p class="text-[10px] text-slate-400">PROFIL DOMINAN</p>
-                            <b class="text-sm text-[var(--brand)]">{{ $attempt->dominant_profile['primary_label'] ?? '-' }}</b>
+                            <b class="text-sm text-[var(--brand)]">{{ $attempt->dominant_label }}</b>
                         </div>
                         <a href="{{ route('siap.participant.report', $attempt) }}" class="btn-primary">Lihat Hasil</a>
                     </div>

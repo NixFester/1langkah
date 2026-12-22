@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\PictureController;
 use App\Http\Controllers\Admin\SiapAdminController;
 use App\Http\Controllers\Admin\SiapBulkBatchController;
 use App\Http\Controllers\Admin\SiapPusatController;
+use App\Http\Controllers\Admin\SiapRespondentController;
 use App\Http\Controllers\Admin\SiapSimulationAccountController;
 use App\Http\Controllers\Admin\SiapSimulationController;
 use App\Http\Controllers\Api\LeaderboardController;
@@ -176,6 +177,11 @@ $registerSiapAdminRoutes = function (): void {
     });
     Route::get('/results/export-csv', [SiapAdminController::class, 'exportCsv'])->name('results.export-csv');
     Route::get('/results/export-pdf', [SiapAdminController::class, 'exportPdf'])->name('results.export-pdf');
+
+    Route::get('/peserta-asesmen', [SiapRespondentController::class, 'index'])->name('respondents.index');
+    Route::get('/peserta-asesmen/{attempt}', [SiapRespondentController::class, 'show'])
+        ->whereNumber('attempt')
+        ->name('respondents.show');
 
     // ── SIAP v2.1 Pusat (Super Admin B2B2C Tree & Package Console) ────────────
     Route::prefix('pusat')->name('pusat.')->group(function (): void {

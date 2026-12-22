@@ -49,17 +49,20 @@
                     <td>{{ $idx + 1 }}</td>
                     <td>SIAP-{{ $attempt->id }}</td>
                     <td>
-                        <strong>{{ $attempt->participant_name ?? $attempt->user?->name ?? '-' }}</strong><br>
-                        <small>{{ $attempt->google_email ?? $attempt->user?->email ?? '-' }}</small>
+                        <strong>{{ $attempt->display_participant_name }}</strong><br>
+                        <small>{{ $attempt->display_email }}</small>
+                        @if($attempt->partner)
+                            <br><small>Mitra: {{ $attempt->partner->organization_name }}</small>
+                        @endif
                     </td>
                     <td>
                         {{ $attempt->formatted_ttl }}<br>
                         <small>{{ $attempt->address ?? '-' }}</small>
                     </td>
-                    <td>{{ $attempt->whatsapp ?? '-' }}</td>
+                    <td>{{ $attempt->display_phone }}</td>
                     <td>{{ $attempt->assessment?->title ?? '-' }}</td>
                     <td>
-                        <strong>{{ $attempt->dominant_profile['label'] ?? '-' }}</strong><br>
+                        <strong>{{ $attempt->dominant_label }}</strong><br>
                         <small>Skor tertinggi: {{ $attempt->scores[0]['percentage'] ?? 0 }}%</small>
                     </td>
                     <td>
